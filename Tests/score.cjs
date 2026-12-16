@@ -501,7 +501,7 @@ test('preparing large sessions decodes one track at a time in mixer order', asyn
 
 function producerFixture(extra = {}) {
   const vm = require('node:vm');
-  const source = ['song', 'research', 'producer']
+  const source = ['song', 'research', 'develop', 'producer']
     .map((name) =>
       require('node:fs').readFileSync(
         require.resolve('../Web/' + name + '.js'),
@@ -709,7 +709,7 @@ test('out-of-range numeric controls fit the mixer, invalid data still fails', as
 function listening(extra = {}) {
   const vm = require('node:vm');
   const context = vm.createContext(extra);
-  for (const name of ['song', 'research', 'producer', 'listen'])
+  for (const name of ['song', 'research', 'develop', 'producer', 'listen'])
     vm.runInContext(
       require('node:fs').readFileSync(
         require.resolve('../Web/' + name + '.js'),
@@ -798,5 +798,205 @@ test('a better listen pass reaches audition, stops on a tie and leaves A intact'
   assert.equal(JSON.stringify(c.pending.old.tracks), original);
   assert.equal(listens, 3);
   assert.equal(calls, 4);
+  assert.equal(c.waiting, false);
+});
+
+test('song development has a distinct route and respects feedback-only requests', () => {
+  const { listenIntent } = listening();
+  assert.equal(listenIntent('Develop this song'), 3);
+  assert.equal(
+    listenIntent('Listen back and keep improving this mix. Keep the hook.'),
+    2,
+  );
+  assert.equal(listenIntent('listen and rewrite the melody'), 3);
+  assert.equal(
+    listenIntent('listen back and improve the song until it works'),
+    3,
+  );
+  assert.equal(listenIntent('listen to my song and improve the mix only'), 2);
+  assert.equal(
+    listenIntent("listen and critique my hook but don't change anything"),
+    1,
+  );
+});
+test('development rewrites instruments, notes and sections without touching the source', () => {
+  const { developmentEdits, musicalScore } = listening();
+  const s = demo(),
+    original = JSON.stringify(s);
+  const notes = [
+    [0, 60, 1, 0.6],
+    [1.5, 65, 0.5, 0.5],
+  ];
+  const b = developmentEdits(
+    s,
+    plan(
+      { track: 0, voice: 'guitar', notes, clips: [[4, 12, 0]] },
+      {
+        track: 'new',
+        name: 'reply',
+        voice: 'reed',
+        notes,
+        period: 4,
+        clips: [[16, 8, 0]],
+      },
+    ),
+  );
+  assert.equal(b.tracks[0].voice, 'guitar');
+  assert.deepEqual(b.tracks[0].notes, notes);
+  assert.equal(b.tracks.at(-1).voice, 'reed');
+  assert.equal(JSON.stringify(s), original);
+  for (const change of [
+    { track: 0, asset: 'other' },
+    { track: 0, clips: [[64, 10, 0]] },
+    { track: 0, solo: true },
+    { track: 0, period: 1, notes },
+    { track: 'song', bars: 200 },
+  ])
+    assert.throws(() => developmentEdits(s, plan(change)));
+  Object.assign(s.tracks[0], {
+    asset: '12345678-1234-1234-1234-123456789012',
+    voice: 'audio',
+    notes: [],
+  });
+  assert.throws(() => developmentEdits(s, plan({ track: 0, notes })));
+  assert.ok(!JSON.stringify(musicalScore(s)).includes(s.tracks[0].asset));
+  assert.equal(
+    developmentEdits(
+      s,
+      plan({ track: 0, clips: [[0, 4, 0, 0.8, 0, 0, -3, false]] }),
+    ).tracks[0].clips[0][6],
+    -3,
+  );
+});
+test('phrase evidence distinguishes a changed rhythm from a louder repeat', () => {
+  const { phraseEvidence } = listening();
+  const a = Float32Array.from([
+    1,
+    ...Array(15).fill(0),
+    2,
+    ...Array(15).fill(0),
+    0,
+    1,
+    ...Array(14).fill(0),
+  ]);
+  const rows = phraseEvidence({ length: a.length, getChannelData: () => a }, 3);
+  assert.equal(rows[0][2], 1);
+  assert.equal(rows[1][2], 0);
+});
+test('two misses stop development, with rejected parts excluded and best take preserved', async () => {
+  const original = demo(),
+    calls = [],
+    heard = [];
+  const report = { peak: 0.7, rms: 0.1, quietBars: 0, critique: 'steady' };
+  const c = listening({
+    provider: 'codex',
+    prepare: async (s) => s.tracks.map((t) => t.voice),
+    bridge: async (op, text) => {
+      calls.push(text);
+      return JSON.stringify(
+        [
+          plan({ track: 0, voice: 'guitar' }),
+          { pick: 'tie', why: 'same feel' },
+          plan({ track: 0, voice: 'reed' }),
+          { pick: 'A', why: 'clearer phrasing' },
+          plan({ track: 0, voice: 'organ' }),
+          { pick: 'A', why: 'less space' },
+          plan({ track: 0, voice: 'brass' }),
+          { pick: 'B', why: 'too busy' },
+        ][calls.length - 1],
+      );
+    },
+  });
+  c.progress = () => {};
+  c.hearMix = async (s) => {
+    heard.push(s.tracks[0].voice);
+    return report;
+  };
+  const r = await c.developSong(original, [], 'keep improving', report);
+  assert.deepEqual(heard, ['guitar', 'reed', 'organ', 'brass']);
+  assert.equal(r.best.tracks[0].voice, 'reed');
+  assert.equal(r.audio[0], 'reed');
+  assert.doesNotMatch(calls[1], /weakness, bars/);
+  assert.match(calls[2], /same feel/);
+  assert.notEqual(original.tracks[0].voice, 'reed');
+});
+test('a later listener failure preserves the previous preferred take', async () => {
+  let i = 0;
+  const c = listening({
+    provider: 'claude',
+    prepare: async () => [],
+    bridge: async () =>
+      JSON.stringify(
+        [
+          plan({ track: 0, voice: 'reed' }),
+          { pick: 'B', why: 'answers the keys' },
+          plan({ track: 0, voice: 'brass' }),
+        ][i++],
+      ),
+  });
+  c.progress = () => {};
+  c.hearMix = async () => {
+    if (i === 3) throw Error('offline');
+    return { peak: 0.6, rms: 0.08, quietBars: 0 };
+  };
+  const r = await c.developSong(demo(), [], 'improve', {
+    peak: 0.7,
+    rms: 0.1,
+    quietBars: 0,
+  });
+  assert.equal(r.best.tracks[0].voice, 'reed');
+  assert.match(r.text, /offline/);
+});
+
+test('development cannot pass off cosmetic edits as songwriting', () => {
+  const { developmentEdits } = listening();
+  const song = demo();
+  for (const change of [{ name: 'hook' }, { pan: 0.5 }, { gain: 0.05 }])
+    assert.throws(
+      () => developmentEdits(song, plan({ track: 0, ...change })),
+      /musical change/,
+    );
+});
+test('an approved melody reaches A/B, leaving the starting song and buffers intact', async () => {
+  const song = demo(),
+    original = JSON.stringify(song.tracks),
+    buffers = ['old'];
+  const c = listening({
+    song,
+    buffers,
+    status: { listener: true, codex: true },
+    provider: 'codex',
+    locked: () => false,
+    focus: null,
+    head: 0,
+    waiting: false,
+    pending: null,
+    $: () => ({}),
+    chat() {},
+    persist() {},
+    audition() {},
+    prepare: async () => ['new'],
+    bridge: async (op, instruction) =>
+      JSON.stringify(
+        instruction.startsWith('Independently')
+          ? { pick: 'B', finished: true, why: 'better cadence in bar four' }
+          : plan({ track: 0, notes: [[0, 54, 1, 0.65]] }),
+      ),
+  });
+  c.progress = () => {};
+  c.hearMix = async (s, b, label, musical) => {
+    assert.equal(musical, true);
+    return {
+      peak: 0.7,
+      rms: 0.08,
+      quietBars: 0,
+      critique: 'guitar answers keys',
+    };
+  };
+  await c.reviewSession('Develop this song', 3);
+  assert.equal(c.pending.next.tracks[0].notes[0][1], 54);
+  assert.equal(c.pending.a, buffers);
+  assert.equal(c.pending.b[0], 'new');
+  assert.equal(JSON.stringify(song.tracks), original);
   assert.equal(c.waiting, false);
 });

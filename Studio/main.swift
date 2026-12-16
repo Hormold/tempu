@@ -409,7 +409,7 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
           _ = try run(
             cli, value == "codex" ? ["login", "status"] : ["auth", "status"], timeout: 12)
           result = true
-        case "listenMix": result = try listenToMix(value)
+        case "listenMix": result = try listenToMix(value, musical: d["musical"] as? Bool == true)
         case "status":
           result = [
             "codex": binary("codex") != nil, "claude": binary("claude") != nil,
