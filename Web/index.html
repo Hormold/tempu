@@ -9,6 +9,7 @@
     <title>Relay Studio</title>
     <link rel="stylesheet" href="style.css" />
     <link rel="stylesheet" href="studio.css" />
+    <link rel="stylesheet" href="crate.css" />
   </head>
   <body>
     <header>
@@ -48,10 +49,42 @@
             <button id="arrange">Arrange</button><button id="mix">Mixer</button>
           </div>
           <div class="right">
-            <button id="loops">Loops</button><button id="import">Import</button
-            ><button id="add">Layer</button>
+            <button id="crate">Crate</button><button id="loops">Loops</button
+            ><button id="import">Import</button><button id="add">Layer</button>
           </div>
         </div>
+        <section id="cratePane" hidden>
+          <div class="crateRow">
+            <strong>Crate</strong><span id="recordCount"></span
+            ><span id="crateState" role="status"></span
+            ><button id="stopBatch" hidden>Stop</button>
+            <input
+              placeholder="Search"
+              type="search"
+              id="findRecord"
+              aria-label="Search Crate"
+            />
+            <select id="crateFilter" aria-label="Filter recordings">
+              <option>All</option>
+              <option>Saved</option>
+              <option value="lyria">Lyria 4</option>
+              <option value="local">Local synth</option>
+              <option value="import">Imports</option>
+              <option value="bounce">Layers</option>
+              <option value="stem">Stems</option>
+              <option>Hidden</option>
+            </select>
+            <button id="bringRecord" title="Import recordings into Crate">
+              Import</button
+            ><button id="crateSettings" title="Lyria connection and limits">
+              Settings</button
+            ><button id="newRecord">+ Create</button>
+          </div>
+          <div id="bins">
+            <div id="recordList"></div>
+            <div id="deck"></div>
+          </div>
+        </section>
         <div id="toolbar">
           <div id="toolset"></div>
           <button id="ops">Edit ▾</button><span id="contextHint"></span
@@ -109,9 +142,7 @@
             ><button id="send" title="Send · Return"></button>
           </div>
         </div>
-        <div id="privacy">
-          Score & chat sent · Artist search online · Audio local
-        </div>
+        <div id="privacy">Score & chat sent · Cloud audio by approval</div>
       </aside>
     </main>
     <dialog id="modal" aria-labelledby="heading">
@@ -134,6 +165,9 @@
     <script src="designer.js"></script>
     <script src="export.js"></script>
     <script src="research.js"></script>
+    <script src="engines.js"></script>
+    <script src="crate.js"></script>
+    <script src="generation.js"></script>
     <script src="actions.js"></script>
   </body>
 </html>

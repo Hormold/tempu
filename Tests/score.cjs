@@ -358,3 +358,89 @@ test('spectral measurements distinguish bass and treble and handle silence', () 
       profile(6000).bandPercentSubBassMidPresenceAir[0],
   );
 });
+
+const crateTools = require('node:vm').runInNewContext(
+  ['song', 'research', 'engines']
+    .map((name) =>
+      require('node:fs').readFileSync(
+        require.resolve('../Web/' + name + '.js'),
+        'utf8',
+      ),
+    )
+    .join('\n') +
+    '\n;({crateIntent,crateCount,cratePlan,localScore,keyHint,groove,recordRange,realize})',
+  { URL },
+);
+test('route source requests without hijacking normal edits or research', () => {
+  for (const q of [
+    'Generate me ten obscure-sounding soul records to sample',
+    'Create three guitar recordings',
+    'Use Lyria 4 for a new hook',
+    'Generate a piano break and flip it',
+  ])
+    assert.ok(crateTools.crateIntent(q), q);
+  for (const q of [
+    'Make this sample warmer',
+    'Create a beat like Big Sean and compare three records',
+    'What does Lyria cost?',
+    'Flip the selected sample',
+  ])
+    assert.equal(crateTools.crateIntent(q), false, q);
+  assert.equal(
+    crateTools.crateCount('Generate ten obscure-sounding soul records'),
+    10,
+  );
+  assert.equal(crateTools.crateCount('Make 99 versions'), 10);
+  assert.equal(crateTools.crateCount('Create an instrumental at 90 BPM'), 1);
+});
+test('local composer validates motifs and discards untrusted plan fields', () => {
+  const raw = JSON.stringify({
+    records: [
+      {
+        title: 'Theme',
+        prompt: 'minor keys',
+        motif: [
+          [1, 75, 0.25, 0.4],
+          [0, 160, 1, 1],
+        ],
+        asset: 'fake',
+        bpm: 400,
+      },
+    ],
+  });
+  const [meta] = crateTools.cratePlan(raw, 1);
+  assert.equal(meta.motif.length, 1);
+  assert.equal(meta.asset, undefined);
+  assert.equal(meta.bpm, 160);
+  assert.throws(() => crateTools.cratePlan(raw, 2));
+  assert.equal(crateTools.localScore(meta, 2).tracks[2].notes[0][1], 75);
+  for (let i = 0; i < 12; i++)
+    assert.equal(
+      crateTools.localScore({ prompt: 'F minor soul keys with drums' }, i)
+        .tracks[0].notes[0][1],
+      53,
+    );
+});
+test('Crate hook picks leave enough source for a three-second instrumental reference', () => {
+  const a = {
+    seconds: 20,
+    estimatedBpm: 174,
+    sectionRms: [0.1, 0.1, 0.2, 1],
+    onsetsSeconds: [18, 19],
+  };
+  assert.ok(crateTools.groove(a) <= 17);
+  assert.equal(crateTools.keyHint(a), 'Unknown');
+  assert.deepEqual(
+    Array.from(crateTools.recordRange({ analysis: a, start: -2, end: 55 })),
+    [0, 20],
+  );
+});
+test('agent flips cannot read outside a highlighted time range', async () => {
+  const song = demo(),
+    ctx = { samples: [fixtureAudio()], wantsCuts: true, bounds: [1, 2] };
+  const cut = (start) =>
+    plan({ track: 'new', sample: 0, cuts: [[0, start, 4, 12, false]] });
+  await assert.rejects(crateTools.realize(song, cut(0.5), null, 'flip', ctx));
+  const result = await crateTools.realize(song, cut(1), null, 'flip', ctx);
+  assert.equal(result.tracks.at(-1).clips[0][1], song.bpm / 120);
+});

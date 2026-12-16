@@ -15,6 +15,32 @@ Built by [Ethan](https://x.com/ethanplusai) · [MIT](LICENSE) · macOS · Local 
 
 The agent proposes edits to the score. The app checks the layer boundary and renders the notes locally. Changes to another layer or the tempo fail as a unit while a selection is active.
 
+## Make your own records to sample
+
+> Generate three dusty soul records for Crate. Give each one a different keyboard hook, then flip the first one into a beat.
+
+Open **Crate → Create**, or ask in the sidebar. Pick up to ten takes. Let your signed-in agent design each one and review the prompts, or write your own. With the timeline selection clear, you can ask for an automatic flip of the first recording. Listen to the preview, then keep or discard it. The original recording stays in Crate either way.
+
+![Crate above the arrangement with three source recordings, a highlighted passage and sample editing tools](docs/crate.png)
+
+| Start with | What you get |
+| --- | --- |
+| **Local synth** | Eight-bar instrumental sketches. Keywords shape a small set of synth arrangements. The optional producer can compose a lead melody. The synth also works without an account. |
+| **Lyria 4** | Google-generated audio from a reviewed prompt, an optional instrumental passage or a previous Google generation. Requires a paid Gemini API key. |
+| **Import** | Audio files from your Mac. Select a layer’s ••• menu → **Render layer to Crate** to sample your own production with its effects. |
+
+**Dig through your library.** Search names, tags, prompts, estimated keys or tempos. Play a take, drag on the waveform to hear a passage, or try **Find hook** for an energy and attack-based suggestion. Save a favorite passage with **Save ★**. The heart saves the whole recording. Use **•••** to add taste notes, request fewer sounds like this one, export WAV, add a reference, hide the take or separate four stems with the optional local separator.
+
+**Make the flip.** Drag a record onto a bar to add a new layer, use **+ Layer** to place the highlight at the playhead, or open **Slice** to program the pads. **Agent flip** clears timeline focus and asks the producer to chop the passage into a new layer. **Variation** starts a new take with the original description.
+
+### Connect Google Lyria 4
+
+1. Open **Crate → Settings**. Create or choose a paid [Google AI Studio key](https://aistudio.google.com/apikey) and enter it in the native Keychain prompt. Keep credentials out of chat. A key saved in Keychain takes priority over `GEMINI_API_KEY` and `GOOGLE_API_KEY` inherited by the app process.
+2. Set a daily limit of 0–100 attempts. The default is 10, about $1 at [Google’s published $0.10 per request](https://ai.google.dev/gemini-api/docs/pricing#lyria-4). Edits count too. The counter resets at midnight UTC. It includes failed attempts and covers this installation only. **Stop** skips remaining takes after the current request.
+3. Select **Lyria 4** in Create and review the exact prompts and estimate. **Variation** can send 3–30 seconds of a highlighted instrumental recording. Only send material you can share. Google rejects references with vocals, speech or humming. Text-only generation sends no audio.
+4. Opt into stored interactions on the review screen to enable follow-up edits when Google returns an interaction ID. For example, ask to replace the bass in the second verse. Google documents a paid retention window of up to 55 days. See the [music generation and editing guide](https://ai.google.dev/gemini-api/docs/music-generation).
+5. Use **••• → Save original Lyria WAV** for the full 48 kHz file. The editor works with a 44.1 kHz copy. Key, tempo, hook and stem estimates can be imperfect.
+
 ## Point at the part you mean
 
 Click a layer name to select the whole part. Click a clip to select just one passage. **⌘ click** adds or removes individual targets. **Shift-click** extends a range across layers and time. Hover for the layer and bar range. Press Escape or click Clear to return to the whole song.
@@ -115,7 +141,9 @@ The optional helper expects the [HTDemucs checkpoint](https://huggingface.co/ade
 ### Your projects and your data
 
 - **Save As** writes a self-contained `.relay` file with score, chat and embedded audio. Save a copy before switching projects. Autosave holds the most recent session, including both versions of a pending preview, in `~/Library/Application Support/Relay Studio`. Imported audio stays there for reuse, including audio from older sessions. Project files can be large.
-- Chat sends your request, score, layer names, playhead, recent conversation and local audio measurements to the chosen CLI. The agent also receives reference names, preferences, estimated pitch, transients, energy, spectral balance and stereo width. For artist and song requests, a separate online search receives the subject extracted from your text. Keep sensitive information out of search requests. The app does not attach audio files. MIDI estimates work best on a single clear voice. The agent cannot directly listen to a mix through this integration.
+- Chat sends your request, score, layer names, playhead, recent conversation and local audio measurements to the chosen CLI. The agent also receives reference names, preferences, estimated pitch, transients, energy, spectral balance and stereo width. For artist and song requests, a separate online search receives the subject extracted from your text. Keep sensitive information out of search requests. The coding agent receives no audio files. Only an explicitly approved instrumental reference goes to Google. MIDI estimates work best on a single clear voice. The agent cannot directly listen to a mix through this integration.
+- Crate is shared across projects on this Mac. Recordings, prompts, favorites, preference notes and optional Google interaction IDs stay in the app support directory. Hiding a record retains its audio. A portable project includes the audio it uses. It excludes the rest of the library, API credentials and Google edit history.
+- Agent-directed Crate generation shares up to 12 saved preference summaries with your selected coding agent. Review the final text before sharing it with Google.
 - Proposals are data. No generated scripts are executed. CLI sign-in is handled by the installed provider tools. Review imported projects before sending their contents to an agent.
 
 ## Practice and offline rendering
@@ -124,6 +152,6 @@ Start a separate practice session with `"build/Relay Studio.app/Contents/MacOS/R
 
 ## Development
 
-Run `./Tests/check.sh` on a Mac with Node 22+ and an active desktop. It builds the app, runs the score tests, plays a short passage, verifies offline renders and refreshes the screenshots. Use `--compact` for a smaller test window. The optional `--integration` flag uses both signed-in agents, a local Apple Loop and the configured stem separator. It spends provider usage on synthetic score requests.
+Run `./Tests/check.sh` on a Mac with Node 22+ and an active desktop. It builds the app, runs the score tests, plays a short passage, verifies offline renders and refreshes the screenshots. Use `--compact` for a smaller test window. The optional `--integration` flag uses both signed-in agents, a local Apple Loop and the configured stem separator. It spends provider usage on synthetic score and sample requests. The test host blocks paid Google calls and uses Lyria request and response fixtures.
 
 See [how the studio works](docs/architecture.md) for the edit protocol, audio path, dependencies and limitations.

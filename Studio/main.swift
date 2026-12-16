@@ -143,6 +143,33 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
       return
     }
     let value = d["value"] as? String ?? ""
+    if op == "masterWav" {
+      let panel = NSSavePanel()
+      panel.allowedContentTypes = [.wav]
+      panel.nameFieldStringValue = safeTitle(d["name"] as? String ?? "Master") + ".wav"
+      guard panel.runModal() == .OK, let output = panel.url else {
+        reply(false, nil)
+        return
+      }
+      queue.async {
+        do {
+          let origin = try asset(value).appendingPathExtension("master")
+          try Data(contentsOf: origin).write(to: output, options: .atomic)
+          DispatchQueue.main.async { reply(true, nil) }
+        } catch { DispatchQueue.main.async { reply(nil, error.localizedDescription) } }
+      }
+      return
+    }
+    if op == "connectLyria" {
+      do { reply(try connectLyria(), nil) } catch { reply(nil, error.localizedDescription) }
+      return
+    }
+    if op == "lyria" {
+      generateLyria(
+        d["info"] as? Dict ?? [:], reference: d["audio"] as? String,
+        previous: d["previous"] as? String, reply: reply)
+      return
+    }
     if op == "login" {
       guard ["codex", "claude"].contains(value),
         let url = Bundle.main.url(
@@ -243,7 +270,8 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
       target = panel.url
     }
     if testing && op == "shot" {
-      let name = ["editor", "export", "sound", "sampler"].contains(value) ? value : "studio"
+      let name =
+        ["crate", "editor", "export", "sound", "sampler"].contains(value) ? value : "studio"
       web.takeSnapshot(with: nil) { img, err in
         if let data = img?.tiffRepresentation,
           let png = NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])
@@ -272,6 +300,20 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
       do {
         let result: Any
         switch op {
+        case "crate": result = try loadCrate()
+        case "crateUpdate":
+          try putCrate(d["record"] as? Dict ?? [:])
+          result = true
+        case "localRecord":
+          guard let bytes = Data(base64Encoded: value) else { throw Issue("Invalid recording.") }
+          result = try storeRecording(bytes, meta: d["info"] as? Dict ?? [:])
+        case "lyriaStatus":
+          result = ["configured": lyriaConfigured(), "usage": try usage()] as Dict
+        case "lyriaCap":
+          guard let cap = Int(value) else { throw Issue("Choose a whole number.") }
+          try changeUsage(cap: cap)
+          result = try usage()
+        case "checkLyria" where testing: result = try checkLyria(Data(contentsOf: asset(value)))
         case "inspectExports" where testing:
           let files = try fm.contentsOfDirectory(at: support, includingPropertiesForKeys: nil)
           let waves = files.filter { $0.pathExtension == "wav" }

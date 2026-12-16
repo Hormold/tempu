@@ -456,6 +456,7 @@ function layerMenu() {
             fit(s);
           }),
       ],
+      ['Render layer to Crate', () => bounceToCrate(idx)],
       ...(t.asset
         ? [
             ['Slice into pads…', chops],
@@ -507,7 +508,7 @@ function chat() {
     focus === null
       ? [
           'Recreate a song by title',
-          'Give the drums more swing',
+          'Generate a record to sample',
           'Break down this arrangement',
         ]
       : [
@@ -619,10 +620,11 @@ async function finish(keep) {
   paint();
   await persist();
 }
-async function send() {
+async function send(crated = null) {
   if (locked()) return;
   let q = $('prompt').value.trim();
   if (!q) return;
+  if (!crated?.source && crateIntent(q)) return composeRecord(q, null, true);
   if (!status[provider]) return providers();
   let target = clone(focus),
     input = productionPrompt(song, target, q, +head.toFixed(2)),
@@ -632,7 +634,9 @@ async function send() {
   $('prompt').value = '';
   chat();
   try {
-    const context = await productionContext(q, target);
+    const context = crated?.source
+      ? { samples: [crated.source], wantsCuts: true, bounds: crated.bounds }
+      : await productionContext(q, target);
     input += '\n' + producerInstructions(context);
     progress(
       context.study
@@ -806,7 +810,7 @@ function setup() {
       ['Clear chat and keep song', () => edit((s) => (s.chat = []))],
     ]),
   );
-  on('send', send);
+  on('send', () => send());
   on('provider', providers);
   on('close', () => $('modal').close());
   $('prompt').onkeydown = (e) => {
@@ -861,6 +865,11 @@ async function start() {
     buffers = await prepare(song);
   }
   setup();
+  try {
+    await setupCrate();
+  } catch (e) {
+    fail(e);
+  }
   paint();
   tick();
   if (window.checking) await refreshAuth();
@@ -871,6 +880,7 @@ async function testApp() {
   const wait = () => new Promise((resolve) => setTimeout(resolve, 350));
   await wait();
   await bridge('shot', 'studio');
+
   check(
     !$('full') && !$('scope') && !$('expand') && $('pickRow').hidden,
     'Unexpected chat scope controls',
@@ -906,6 +916,7 @@ async function testApp() {
     'Invalid exported audio or MIDI',
   );
   status.exports = exports;
+  await checkCrate(wait);
   toast('');
   pick(1, null);
   await wait();
@@ -1133,7 +1144,32 @@ async function testApp() {
     );
     await finish(false);
     check(song.tracks.length === 7);
+    const [brief] = await planRecords(
+      'A sparse minor soul record with a repeating guitar hook for sampling',
+      1,
+      'local',
+    );
+    check(brief.motif?.length, 'Missing agent-composed notes');
+    const sketch = await recordLocal({
+      ...brief,
+      engine: 'local',
+      date: Date.now(),
+      seed: 32,
+    });
+    await addRecord(sketch);
+    sketch.start = 0;
+    sketch.end = 8;
+    await flipRecord(
+      sketch,
+      'Write four cuts from this passage, repeat them every four beats. Only add the sample layer.',
+    );
+    check(
+      pending && song.tracks.at(-1).asset === sketch.asset,
+      'Agent Crate flip: ' + song.chat.at(-1).text,
+    );
+    await finish(false);
     status.integration = {
+      crateFlip: true,
       loops: loops.length,
       stems: stems.map((t) => t.name),
       seconds: audio.analysis.seconds,

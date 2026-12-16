@@ -2,6 +2,14 @@
 
 A session is a JSON score. The Mac host owns file access, Apple’s sampler and the two command-line processes. A local WebKit view handles arrangement, chat and Web Audio. No localhost service is required.
 
+## Crate and generation
+
+The library has its own atomic index in `Crate.json`. Recording IDs refer to local PCM assets. New renders are indexed before waveform analysis so interrupted indexing can resume on launch. Highlights use seconds. Placement and the sample planner convert to project beats. Saving a project embeds only assets referenced by its score and references.
+
+The producer can return a batch of constrained recording descriptions and two-bar note motifs. Local synthesis renders eight bars through the offline graph. Google generation runs in the native host through the [Gemini Interactions API](https://ai.google.dev/gemini-api/docs/music-generation). Each cloud batch has a review step. The native serial queue reserves one attempt before each call, refuses redirects and never automatically retries uncertain charges. The Keychain value never crosses into the web view. The review checkbox controls interaction storage. Only a returned ID from a stored interaction is reused for subsequent edits.
+
+The full returned WAV stays alongside the converted asset. The library and its master files can grow over time. No background service is required. Google calls can take several minutes. Keep the app open until the current take finishes.
+
 ## One edit, end to end
 
 A layer stores one pattern and a list of regions. Beats are quarter notes, measured from zero. A region is `[start, length, sourceOffset]` with optional trailing `gain, fadeIn, fadeOut, semitones, reversed` in that order. Fades use beats. The final pair applies to audio only. The sample planner converts seconds to beats, accounts for playback speed and maps reversed cuts into the reversed buffer. Layer volume automation interpolates between sorted `[songBeat, multiplier]` pairs. A note is `[beat, midiPitch, duration, velocity]`. A four-beat pattern can cover any number of bars.

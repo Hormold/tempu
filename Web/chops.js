@@ -1,12 +1,14 @@
 // Each cut points into the original PCM. Writing a sequence creates an independent layer.
-function chops() {
+function chops(external = null) {
   const sourceIndex = idx,
-    source = track(),
-    b = buffers[idx],
+    source = external?.t ?? track(),
+    b = external?.b ?? buffers[idx],
     beat = 60 / song.bpm,
     period = b.duration / beat;
-  let start = 0,
-    span = Math.min(period, 8 * source.rate),
+  let start = external?.range?.[0] / beat || 0,
+    span = external?.range
+      ? (external.range[1] - external.range[0]) / beat
+      : Math.min(period, 8 * source.rate),
     chosen = 0,
     pattern = [0, 1, 2, 1, 0, 3, 4, 5],
     preview,
@@ -208,8 +210,10 @@ function chops() {
     ci = 0;
     panel = 'Region';
     edit((s) => {
-      s.tracks[sourceIndex].mute = true;
-      s.tracks[sourceIndex].solo = false;
+      if (!external?.t) {
+        s.tracks[sourceIndex].mute = true;
+        s.tracks[sourceIndex].solo = false;
+      }
       s.tracks.push(cuts);
       fit(s);
     });

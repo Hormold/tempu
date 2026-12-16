@@ -388,6 +388,20 @@ async function realize(song, plan, scope, q, context) {
         ...Object.keys(soundRanges),
       ])
         if (k in e) t[k] = e[k];
+      if (context.bounds) {
+        const [start, end] = context.bounds;
+        check(Array.isArray(e.cuts), 'The agent omitted the cuts.');
+        for (const c of e.cuts) {
+          check(
+            num(c[1], start, end),
+            'A cut starts outside the highlighted passage.',
+          );
+          c[2] = Math.min(
+            c[2],
+            ((end - c[1]) * bpm) / 60 / (t.rate * 2 ** ((c[3] ?? 0) / 12)),
+          );
+        }
+      }
       t.clips = makeCuts(e.cuts, t, bpm, bars, e.repeatBeats);
       samples.push(t);
     } else {
@@ -401,6 +415,11 @@ async function realize(song, plan, scope, q, context) {
       edits.push(e);
     }
   }
+  if (context.bounds)
+    check(
+      samples.length > 0,
+      'The producer did not use the selected recording.',
+    );
   const next = applyPlan(base, { ...plan, edits }, scope);
   next.tracks.push(...samples);
   next.references = song.references || [];

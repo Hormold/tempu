@@ -1,5 +1,6 @@
 const $ = (id) => document.getElementById(id);
 const paths = {
+  crate: 'M3 8h18v12H3z M5 8V5h14v3 M8 5V2h8v3 M9 12h6',
   mark: 'M3 10v4 M7 6v12 M11 2v20 M15 7v10 M19 4v16 M23 9v6',
   down: 'm6 9 6 6 6-6',
   play: 'M7 4 20 12 7 20Z',
@@ -242,6 +243,7 @@ ${song.tracks
         if (e.target.closest('button,input')) return;
         pick(i, null, e);
       });
+      wireRecordDrop($('lane' + i), bar);
       $('lane' + i).ondblclick = (e) => {
         if (tool !== 'pointer' || e.target !== $('lane' + i)) return;
         let a = Math.floor(e.offsetX / bar) * 4;
