@@ -6,7 +6,7 @@ import Security
 // Retain the original Keychain service so upgrades never orphan a saved key.
 private let keyQuery: Dict = [
   kSecClass as String: kSecClassGenericPassword,
-  kSecAttrService as String: "ai.ethanplus.relaystudio.lyria",
+  kSecAttrService as String: reviewBuild ? "ai.tempu.studio.review.lyria" : "ai.ethanplus.relaystudio.lyria",
   kSecAttrAccount as String: "Google AI Studio",
 ]
 func lyriaConfigured() -> Bool {
@@ -15,6 +15,7 @@ func lyriaConfigured() -> Bool {
     || environmentKey() != nil
 }
 private func environmentKey() -> String? {
+  if reviewBuild { return nil }
   for name in ["GEMINI_API_KEY", "GOOGLE_API_KEY"] {
     if let key = ProcessInfo.processInfo.environment[name], !key.isEmpty { return key }
   }

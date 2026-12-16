@@ -1,5 +1,8 @@
 const bridge = (op, value = '', extra = {}) =>
-  window.webkit.messageHandlers.tempu.postMessage({ op, value, ...extra });
+  window.webkit.messageHandlers.tempu.postMessage({
+    op, value, ...extra,
+    ...(['agent','research'].includes(op) ? agentContext(extra.provider) : {}),
+  });
 const ctx = new AudioContext({ sampleRate: 44100 }),
   sr = 44100,
   pi = Math.PI;

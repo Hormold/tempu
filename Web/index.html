@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="studio.css" />
     <link rel="stylesheet" href="crate.css" />
     <link rel="stylesheet" href="finish.css" />
+    <link rel="stylesheet" href="activity.css" />
   </head>
   <body>
     <header>
@@ -127,7 +128,7 @@
           <div class="right">
             <button id="refs" title="Reference recordings and studies">
               References</button
-            ><button id="clear" title="New conversation"></button>
+            ><button id="activity" title="Sessions &amp; Usage · ⌘U" aria-label="Sessions and usage"></button><button id="clear" title="New conversation"></button>
           </div>
         </div>
         <div id="conversation"></div>
@@ -147,7 +148,7 @@
             placeholder="Describe what you want to hear…"
           ></textarea>
           <div class="row">
-            <button id="provider"></button
+            <button id="provider" aria-haspopup="menu"></button
             ><button id="listen" title="Listen to the mix and review it">Listen</button><button id="dictate" aria-label="Dictate prompt" title="Dictate · ⇧⌘D"></button><button id="send" title="Send · Return"></button>
           </div>
         </div>
@@ -185,6 +186,7 @@
     <script src="listen.js"></script>
     <script src="dictation.js"></script>
     <script src="voice.js"></script>
+    <script src="activity.js"></script>
     <script src="actions.js"></script>
   </body>
 </html>

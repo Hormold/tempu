@@ -147,7 +147,7 @@ async function planRecords(q, n, engine) {
   if (topic) {
     try {
       study = parseStudy(
-        await bridge('research', researchBrief(topic), { provider }),
+        await bridge('research', researchBrief(topic), { provider, kind: 'Crate' }),
       );
     } catch {
       study = null;
@@ -168,7 +168,7 @@ async function planRecords(q, n, engine) {
     JSON.stringify(study) +
     '. Request ' +
     q;
-  return cratePlan(await bridge('agent', prompt, { provider }), n);
+  return cratePlan(await bridge('agent', prompt, { provider, kind: 'Crate' }), n);
 }
 async function composeRecord(q = '', source = null, fromChat = false) {
   if (crateRun) return toast('Finish the active batch first.');

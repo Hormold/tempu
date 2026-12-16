@@ -19,9 +19,9 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
   var web: WKWebView!
   func applicationDidFinishLaunching(_ note: Notification) {
     do {
-      if testing {
+      if testing || reviewBuild {
         try fm.createDirectory(at: support, withIntermediateDirectories: true)
-        if !rendering { try checkLibraryUpgrade(in: support) }
+        if testing && !rendering { try checkLibraryUpgrade(in: support) }
       } else {
         try prepareLibrary(at: support, from: legacyLibrary)
       }
@@ -82,6 +82,10 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
     if rendering, #available(macOS 14.0, *) {
       config.preferences.inactiveSchedulingPolicy = .none
     }
+    if reviewBuild {
+      config.websiteDataStore = WKWebsiteDataStore(forIdentifier: UUID(uuidString: "BBD86DF2-3167-4EE7-9B1D-FB04E29174F3")!)
+      config.userContentController.addUserScript(WKUserScript(source:"window.reviewBuild=true", injectionTime:.atDocumentStart, forMainFrameOnly:true))
+    }
     if songwriting {
       config.userContentController.addUserScript(
         WKUserScript(
@@ -114,7 +118,7 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
       styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false
     )
     window.title =
-      songwriting
+      reviewBuild ? "TEMPU · Model Review" : songwriting
       ? "TEMPU · Songwriting" : practice ? "TEMPU · Practice" : "TEMPU"
     window.titlebarAppearsTransparent = true
     window.isReleasedWhenClosed = false
@@ -349,7 +353,7 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
       let name =
         [
           "crate", "editor", "export", "sound", "sampler", "welcome", "settings", "project",
-          "mixer", "create", "vocals",
+          "mixer", "create", "vocals", "modelPicker", "activity", "sessions",
         ].contains(value) ? value : "studio"
       web.takeSnapshot(with: nil) { img, err in
         if let data = img?.tiffRepresentation,
@@ -448,8 +452,12 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
             "listener": listenerPython() != nil, "musicModels": modelsReady,
             "split": fm.isExecutableFile(atPath: separatorPython),
           ]
-        case "research": result = try agent(d["provider"] as? String ?? "", value, research: true)
-        case "agent": result = try agent(d["provider"] as? String ?? "", value)
+        case "agent", "research":
+          result = try AgentHistory.call(d,prompt:value,research:op == "research")
+        case "checkActivity" where testing: try checkAgentActivity(); result = true
+        case "modelList": result = ModelCatalog.models()
+        case "agentHistory": result = try AgentHistory.records()
+        case "clearAgentHistory": try AgentHistory.clear(); result = true
         case "instrument": result = try instrument(d)
         case "loops": result = loops()
         case "loopInfo":

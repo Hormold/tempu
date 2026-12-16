@@ -182,6 +182,19 @@ function setupExperience() {
     (e) => {
       if (!activeMenu) return;
       if (e.target.matches('input') && e.key !== 'Escape') return;
+      if (activeMenu.node.classList.contains('modelPicker')) {
+        if (e.key === 'Tab') {
+          const items = [...activeMenu.node.querySelectorAll('button:enabled,select')];
+          e.preventDefault();
+          e.stopPropagation();
+          items[(items.indexOf(e.target) + (e.shiftKey ? -1 : 1) + items.length) % items.length].focus();
+          return;
+        }
+        if (e.target.matches('select') && e.key !== 'Escape') {
+          e.stopPropagation();
+          return;
+        }
+      }
       e.stopPropagation();
       if (e.key === 'Escape' || e.key === 'Tab') {
         e.preventDefault();
@@ -229,7 +242,7 @@ function agentPanel() {
       .map(
         (p) =>
           '<div class="agentRow"><div><strong>' +
-          (p === 'codex' ? 'Codex · Astra' : 'Claude Code') +
+          esc(agentNames[p] + ' · ' + modelLabel(modelFor(p))) +
           '</strong><small>' +
           (status[p + 'Auth']
             ? 'Signed in'
@@ -265,6 +278,7 @@ function wireAgents() {
     );
   for (const p of ['local', 'codex', 'claude']) {
     on('agent' + p, () => {
+      if (waiting || busy) return;
       provider = p;
       localStorage.provider = p;
       chat();
@@ -295,6 +309,7 @@ function wireAgents() {
     $('retryAuth').disabled = true;
     try {
       status = await bridge('status');
+      await loadModels();
       await refreshAuth();
     } finally {
       if (task.isConnected) repaintAgents();
@@ -329,6 +344,8 @@ function settingsView(page = 'general') {
       btn('walk', 'Welcome tour', 'outline') +
       btn('keysHelp', 'Keyboard shortcuts') + btn('speechPrefs','Dictation…','outline'),
     agents:
+      '<div class="prefRow">' + btn('settingsModels', 'Choose model…', 'outline') +
+      btn('settingsUsage', 'Sessions & Usage', 'outline') + '</div>' +
       '<div id="agentsPanel"></div><p>Chat sends your score, recent messages, listening notes and audio measurements to the selected agent. Cloud agents may use web search. Your recordings stay local unless you approve an instrumental reference for Google.</p>' +
       tastePanel(),
     sound:
@@ -380,6 +397,8 @@ function settingsView(page = 'general') {
     on('speechPrefs',speechPreferences);
   }
   if (page === 'agents') {
+    on('settingsModels', () => { $('modal').close(); modelPicker(); });
+    on('settingsUsage', activityView);
     repaintAgents();
     bindTaste();
   }
@@ -522,7 +541,10 @@ function welcome(first, step = 0) {
     });
 }
 function studioCommand(id) {
-  if ($('modal').open) return;
+  if ($('modal').open) {
+    if (id === 'activity' && $('modal').classList.contains('activityView')) $('modal').close();
+    return;
+  }
   dismissMenu();
   if (['bounce', 'join', 'detach', 'transients'].includes(id) && locked())
     return;
@@ -538,6 +560,8 @@ function studioCommand(id) {
       $('checkUpdates').click();
     },
     agents: providers,
+    activity: activityView,
+    chooseModel: modelPicker,
     music: musicSettings,
     create: () => composeRecord(),
     rename: renameProject,

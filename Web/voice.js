@@ -364,7 +364,7 @@ function voicePanel(editing = false, brief = '', io = bridge) {
             JSON.stringify(guessed) +
             ' Request: ' +
             q,
-          { provider },
+          { provider, kind: 'Vocal chain' },
         ),
       );
       if (leaving) return;

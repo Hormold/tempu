@@ -266,7 +266,7 @@ async function refineMix(base, bufs, brief, first, automatic = false) {
           context +
           '\n' +
           JSON.stringify({ tracks, report }),
-        { provider },
+        { provider, kind: 'Mix review' },
       ),
     );
     nextStep();
@@ -294,7 +294,7 @@ async function refineMix(base, bufs, brief, first, automatic = false) {
           context +
           '\n' +
           JSON.stringify({ A: report, B: b, edits: plan.edits }),
-        { provider },
+        { provider, kind: 'Mix review' },
       ),
     );
     nextStep();

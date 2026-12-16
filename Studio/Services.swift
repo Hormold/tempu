@@ -4,7 +4,8 @@ import Foundation
 typealias Dict = [String: Any]
 let fm = FileManager.default
 let home = fm.homeDirectoryForCurrentUser
-let appData = home.appendingPathComponent("Library/Application Support/TEMPU")
+let reviewBuild = Bundle.main.bundleIdentifier == "ai.tempu.studio.review"
+let appData = home.appendingPathComponent(reviewBuild ? "Library/Application Support/TEMPU Review" : "Library/Application Support/TEMPU")
 let support = testing ? fm.temporaryDirectory.appendingPathComponent(UUID().uuidString) : appData
 let library = URL(fileURLWithPath: "/Library/Audio/Apple Loops/Apple")
 let temp = fm.temporaryDirectory
@@ -66,49 +67,39 @@ func run(_ path: String, _ args: [String], input: String = "", timeout: Double =
   }
   return output
 }
-func agent(_ name: String, _ prompt: String, research: Bool = false) throws -> String {
+func agent(_ choice: AgentChoice, _ prompt: String, research: Bool, counters: inout Dict) throws -> String {
+  let name = choice.provider
   if name == "local" {
     guard !research else { throw Issue("Local AI has no web search.") }
-    return try LocalAI.reply(prompt)
+    return try LocalAI.reply(prompt, counters:&counters)
   }
-  guard ["claude", "codex"].contains(name), let path = binary(name) else {
-    throw Issue("Install this CLI and sign in in Terminal.")
-  }
-  var args =
-    name == "codex"
-    ? [
-      "exec", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--skip-git-repo-check",
-      "--sandbox", "read-only", "--disable", "shell_tool", "--disable", "multi_agent", "-c",
-      "web_search=\"disabled\"", "-m", "gpt-6.3-astra", "-",
-    ]
-    : [
-      "-p", "--tools", "", "--strict-mcp-config", "--mcp-config", "{\"mcpServers\":{}}",
-      "--no-session-persistence", "--disable-slash-commands",
-    ]
-  if research {
-    if name == "codex" {
-      args = args.map { $0 == "web_search=\"disabled\"" ? "web_search=\"live\"" : $0 }
-      args.insert("--json", at: 1)
-    } else {
-      args[2] = "WebSearch"
-      args += ["--allowedTools", "WebSearch", "--output-format", "stream-json", "--verbose"]
-    }
-  }
-  let reply = try run(path, args, input: prompt, timeout: research ? 240 : 180)
-  if !research { return reply }
+  guard let path = binary(name) else { throw Issue("Install this CLI and sign in in Terminal.") }
+  let reply = try run(path, choice.arguments(research: research), input: prompt, timeout: research ? 240 : 180)
+  return try parseAgent(name, reply, research:research, counters:&counters)
+}
+func parseAgent(_ name:String,_ reply:String,research:Bool,counters:inout Dict) throws -> String {
   if name == "codex" {
     let events = reply.split(whereSeparator: { $0.isNewline }).compactMap {
       try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? Dict
     }
+    for event in events where event["type"] as? String == "turn.completed" {
+      for (k,v) in agentCounters(name,event) { counters[k] = (counters[k] as? Int ?? 0) + (v as? Int ?? 0) }
+    }
     let items = events.compactMap { $0["item"] as? Dict }
-    guard items.contains(where: { $0["type"] as? String == "web_search" }),
+    guard !research || items.contains(where: { $0["type"] as? String == "web_search" }),
       let message = items.last(where: { $0["type"] as? String == "agent_message" })?["text"]
         as? String
-    else { throw Issue("No web search confirmed.") }
+    else { throw Issue(research ? "No web search confirmed." : "Codex returned no final message.") }
     return message
   }
-  let events = reply.split(whereSeparator: { $0.isNewline }).compactMap {
+  let single = try? JSONSerialization.jsonObject(with: Data(reply.utf8)) as? Dict
+  let events = single.map { [$0] } ?? reply.split(whereSeparator: { $0.isNewline }).compactMap {
     try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? Dict
+  }
+  if let event = events.last(where: { $0["type"] as? String == "result" }) {
+    counters = agentCounters(name,event)
+    guard event["is_error"] as? Bool != true else { throw Issue("Claude could not complete this request. Check your model and plan.") }
+    if !research, let message = event["result"] as? String { return message }
   }
   let messages = events.compactMap { $0["message"] as? Dict }.flatMap {
     $0["content"] as? [Dict] ?? []

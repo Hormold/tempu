@@ -622,7 +622,7 @@ async function produceSong(q, context) {
         ? 'Repairing the arrangement…'
         : 'Writing the hook, contrasts and returns…',
     );
-    const raw = await bridge('agent', brief + feedback, { provider });
+    const raw = await bridge('agent', brief + feedback, { provider, kind: 'Composition' });
     try {
       const decoded = decodePlan(raw);
       if (compact)

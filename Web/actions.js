@@ -195,6 +195,7 @@ function replace(s) {
   zoom = defaultZoom(s);
   browseTimeline = false;
   $('board').scrollLeft = 0;
+  activitySession = crypto.randomUUID();
   return commit(s);
 }
 function fresh() {
@@ -565,16 +566,7 @@ function chat() {
       )
     : '';
   if (song.study) on('openStudy', () => showStudy(song.study));
-  $('provider').innerHTML =
-    '<span style="color:' +
-    (status[provider + 'Auth'] ? '#7bdead' : '#ffb987') +
-    '">●</span>' +
-    (provider === 'local'
-      ? 'Local AI · Qwen3'
-      : provider === 'codex'
-        ? 'Codex · Astra'
-        : 'Claude Code') +
-    icon('down', 12);
+  renderModel();
   $('send').disabled = waiting || !!pending;
   $('listen').disabled = listeningPass ? stopListening : $('send').disabled;
   $('proposal').innerHTML = pending
@@ -846,12 +838,13 @@ function setup() {
   on('clearFocus', clearSelection);
   on('clear', () =>
     menu('New conversation', [
-      ['Clear chat and keep song', () => edit((s) => (s.chat = []))],
+      ['Clear chat and keep song', () => edit((s) => { s.chat = []; activitySession = crypto.randomUUID(); })],
     ]),
   );
   on('listen', listenPanel);
   on('send', () => send());
-  on('provider', providers);
+  on('provider', modelPicker);
+  on('activity', activityView);
   on('close', () => $('modal').close());
   $('prompt').onkeydown = (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
@@ -902,6 +895,7 @@ async function start() {
   }
   let saved = await bridge('restore');
   status = await bridge('status');
+  await loadModels();
   await reloadTaste();
   try {
     if (saved) await recover(saved);
@@ -926,13 +920,14 @@ async function start() {
   if (window.checking) await refreshAuth();
   else refreshAuth().then(repaintAgents);
   if (window.checking) await testApp();
-  else if (!saved && !window.songwriting && !localStorage.welcomed)
+  else if (!saved && !window.reviewBuild && !window.songwriting && !localStorage.welcomed)
     welcome(true);
 }
 async function testApp() {
   const wait = () => new Promise((resolve) => setTimeout(resolve, 350));
   await wait();
   await bridge('shot', 'studio');
+  await testActivity(wait);
   const viewport = $('board');
   const lane = $('times').getBoundingClientRect();
   const pointer = lane.left + lane.width * 0.5;
