@@ -255,7 +255,24 @@ function graph(context, s, bufs, from, to, when, only = -1) {
   limiter.ratio.value = 16;
   limiter.attack.value = 0.002;
   limiter.release.value = 0.12;
-  master.connect(limiter).connect(context.destination);
+  master.connect(limiter);
+  // Observe each channel separately so out-of-phase stereo cannot read as silence.
+  const meters = [];
+  if (context === output) {
+    const split = context.createChannelSplitter(2);
+    const merge = context.createChannelMerger(2);
+    limiter.connect(split);
+    for (let i = 0; i < 2; i++) {
+      const meter = context.createAnalyser();
+      meter.fftSize = 2048;
+      split.connect(meter, i);
+      meter.connect(merge, 0, i);
+      meters.push(meter);
+    }
+    merge.connect(context.destination);
+  } else {
+    limiter.connect(context.destination);
+  }
   let nodes = s.tracks.map((t, i) => {
     const gain = context.createGain(),
       pan = context.createStereoPanner(),
@@ -337,6 +354,7 @@ function graph(context, s, bufs, from, to, when, only = -1) {
   });
   return {
     nodes,
+    meters,
     stop() {
       master.disconnect();
       limiter.disconnect();
@@ -359,14 +377,22 @@ function liveMix() {
         [n.filter.frequency, 120 * Math.pow(160, t.tone)],
         [n.send.gain, t.echo],
       ])
-        param.setTargetAtTime(value, ctx.currentTime, 0.012);
+        param.setTargetAtTime(value, output.currentTime, 0.012);
     });
 }
-function halt() {
+// Keep recording, previews and decoded assets independent of the hardware stream.
+let output = null, failedChecks = 0, lastClock = 0, retries = 0;
+const samples = new Float32Array(2048);
+function halt(keepOutput = false) {
   version++;
   active.forEach((g) => g.stop());
   active = [];
   playing = false;
+  if (!keepOutput && output) {
+    const old = output;
+    output = null;
+    if (old.state !== 'closed') old.close().catch(() => {});
+  }
 }
 function range() {
   if (cycle && focus !== null && regions().length) {
@@ -383,27 +409,97 @@ function range() {
       ]
     : [0, song.bars * 4];
 }
-function play() {
+async function play(recovering = false) {
   if (dictation) return toast('Finish dictation before playback.');
-  halt();
-  ctx.resume();
-  let [a, z] = range();
-  if (z <= a) return;
+  halt(true);
+  const ticket = version;
+  const [a, z] = range();
+  if (z <= a) return halt();
   if (head < a || head >= z) head = a;
+  if (!recovering) retries = 0;
   playing = true;
-  origin = ctx.currentTime + 0.028 - (head * 60) / song.bpm;
-  active = [
-    graph(ctx, song, buffers, head, z, origin + (head * 60) / song.bpm),
-  ];
   paintTransport();
+  let timeout;
+  try {
+    // Let WebKit negotiate the device rate. AudioBuffers retain their own rates.
+    const engine = output ??= new AudioContext();
+    if (engine.state !== 'running') {
+      await Promise.race([
+        engine.resume(),
+        new Promise((_, reject) => {
+          timeout = setTimeout(() => reject(new Error('Audio start timed out')), 2000);
+        }),
+      ]);
+    }
+    if (ticket !== version) return;
+    if (engine.state !== 'running') throw new Error('Audio unavailable');
+    failedChecks = 0;
+    lastClock = engine.currentTime;
+    const when = lastClock + 0.04;
+    origin = when - (head * 60) / song.bpm;
+    active = [graph(engine, song, buffers, head, z, when)];
+  } catch (error) {
+    if (ticket === version) recoverPlayback(error.message);
+  } finally {
+    clearTimeout(timeout);
+  }
 }
+function restartAudio() {
+  const resume = playing;
+  halt();
+  if (resume) return play();
+  toast('Audio reset. Press Play to resume.');
+}
+function recoverPlayback(reason) {
+  halt();
+  if (retries++ === 0) {
+    toast('Reconnecting audio…');
+    return play(true);
+  }
+  paintTransport();
+  toast(reason + '. Check Mac output, then press Play to retry.', 8000);
+}
+// Check PCM under the playhead before treating digital silence as a failure.
+// Silence in gaps, muted/soloed sections and zero-level automation is valid.
+function expectsSignal() {
+  const beat = 60 / song.bpm;
+  return song.tracks.some((t, i) => {
+    if (!audible(t, song) || !t.gain || !levelAt(t.volume, head)) return false;
+    return t.clips.some((c) => {
+      const elapsed = head - c[0];
+      if (elapsed < 0 || elapsed >= c[1] || !gainAt(c, elapsed)) return false;
+      const b = buffers[i];
+      const frame = Math.floor(((c[2] + elapsed * clipSpeed(t, c)) * beat * b.sampleRate) % b.length);
+      const index = c[7] ? b.length - 1 - frame : frame;
+      for (let ch = 0; ch < b.numberOfChannels; ch++) {
+        if (Math.abs(b.getChannelData(ch)[index]) > 0.001) return true;
+      }
+      return false;
+    });
+  });
+}
+function checkOutput() {
+  if (!playing || !active.length) return;
+  const stalled = output.state !== 'running' || output.currentTime <= lastClock;
+  lastClock = output.currentTime;
+  const signal = !stalled && active.some(g => g.meters.some(m => {
+    m.getFloatTimeDomainData(samples);
+    return samples.some(x => x !== 0);
+  }));
+  if (signal || (!stalled && !expectsSignal())) {
+    failedChecks = 0;
+    return;
+  }
+  if (++failedChecks >= 6) recoverPlayback(stalled ? 'Audio stalled' : 'No audio signal');
+}
+setInterval(checkOutput, 250);
 function updateTransport() {
-  if (playing) {
+  if (playing && active.length) {
     const beat = 60 / song.bpm,
       [a, z] = range();
-    head = Math.max(0, (ctx.currentTime - origin) / beat);
+    head = Math.max(0, (output.currentTime - origin) / beat);
     if (cycle && active.length === 1 && head > z - 0.4 / beat)
-      active.push(graph(ctx, song, buffers, a, z, origin + z * beat));
+      active.push(graph(output, song, buffers, a, z, origin + z * beat));
     if (head >= z) {
       if (cycle && active.length > 1) {
         active.shift().stop();
