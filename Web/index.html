@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; media-src blob:"
+    />
+    <title>Relay Studio</title>
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="studio.css" />
+    <link rel="stylesheet" href="crate.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand"><span id="mark"></span>Relay Studio</div>
+      <i></i>
+      <button id="project" title="Project actions"></button>
+      <div class="transport">
+        <button id="rewind" title="Return to start"></button
+        ><button id="play" title="Play or pause · Space"></button
+        ><button id="cycle" title="Loop selected region or whole song"></button>
+        <div class="readout">
+          <b id="time">00:00.00</b><i></i
+          ><label
+            ><input
+              aria-label="Tempo"
+              type="number"
+              id="bpm"
+              min="40"
+              max="240"
+            />
+            BPM</label
+          ><i></i>4/4
+        </div>
+      </div>
+      <div class="right">
+        <button id="undo" title="Undo · ⌘Z"></button
+        ><button id="redo" title="Redo · ⇧⌘Z"></button><i></i
+        ><button id="save" title="Save project as · ⌘S"></button
+        ><button id="export" class="light">Export</button
+        ><button id="dock" title="Toggle chat · ⌘J"></button>
+      </div>
+    </header>
+    <main>
+      <section id="workspace">
+        <div class="bar">
+          <div class="switch">
+            <button id="arrange">Arrange</button><button id="mix">Mixer</button>
+          </div>
+          <div class="right">
+            <button id="crate">Crate</button><button id="loops">Loops</button
+            ><button id="import">Import</button><button id="add">Layer</button>
+          </div>
+        </div>
+        <section id="cratePane" hidden>
+          <div class="crateRow">
+            <strong>Crate</strong><span id="recordCount"></span
+            ><span id="crateState" role="status"></span
+            ><button id="stopBatch" hidden>Stop</button>
+            <input
+              placeholder="Search"
+              type="search"
+              id="findRecord"
+              aria-label="Search Crate"
+            />
+            <select id="crateFilter" aria-label="Filter recordings">
+              <option>All</option>
+              <option>Saved</option>
+              <option value="lyria">Lyria 4</option>
+              <option value="local">Local synth</option>
+              <option value="import">Imports</option>
+              <option value="bounce">Layers</option>
+              <option value="stem">Stems</option>
+              <option>Hidden</option>
+            </select>
+            <button id="bringRecord" title="Import recordings into Crate">
+              Import</button
+            ><button id="crateSettings" title="Lyria connection and limits">
+              Settings</button
+            ><button id="newRecord">+ Create</button>
+          </div>
+          <div id="bins">
+            <div id="recordList"></div>
+            <div id="deck"></div>
+          </div>
+        </section>
+        <div id="toolbar">
+          <div id="toolset"></div>
+          <button id="ops">Edit ▾</button><span id="contextHint"></span
+          ><label
+            >Snap
+            <select id="snap">
+              <option value="0">Off</option>
+              <option value="4">Bar</option>
+              <option value="1">Beat</option>
+              <option value=".5">1/8</option>
+              <option value=".3333333333333333">1/8 T</option>
+              <option selected value=".25">1/16</option>
+              <option value=".125">1/32</option>
+            </select></label
+          >
+        </div>
+        <section id="board"></section>
+        <section id="detail"></section>
+        <footer>
+          <span id="hoverInfo"></span><span id="summary"></span>
+          <div class="right">
+            <button id="length"></button><i></i
+            ><button id="zoomout" title="Zoom out">−</button
+            ><span id="zoom"></span
+            ><button id="zoomin" title="Zoom in">+</button>
+          </div>
+        </footer>
+      </section>
+      <div id="divider"></div>
+      <aside>
+        <div class="bar">
+          <strong>Studio chat</strong>
+          <div class="right">
+            <button id="refs" title="Reference recordings and studies">
+              References</button
+            ><button id="clear" title="New conversation"></button>
+          </div>
+        </div>
+        <div id="conversation"></div>
+        <div id="studyLink"></div>
+        <div id="proposal"></div>
+        <div id="entry">
+          <div class="pickRow" hidden id="pickRow">
+            <div id="picks"></div>
+            <button id="clearFocus">Clear</button>
+          </div>
+          <textarea
+            id="prompt"
+            rows="3"
+            aria-label="Message the agent"
+            placeholder="Describe what you want to hear…"
+          ></textarea>
+          <div class="row">
+            <button id="provider"></button
+            ><button id="send" title="Send · Return"></button>
+          </div>
+        </div>
+        <div id="privacy">Score & chat sent · Cloud audio by approval</div>
+      </aside>
+    </main>
+    <dialog id="modal" aria-labelledby="heading">
+      <div class="row">
+        <h3 id="heading"></h3>
+        <button id="close" aria-label="Close dialog" title="Close"></button>
+      </div>
+      <div id="contents"></div>
+    </dialog>
+    <div id="toast" role="status"></div>
+    <script src="song.js"></script>
+    <script src="audio.js"></script>
+    <script src="midi.js"></script>
+    <script src="chops.js"></script>
+    <script src="ui.js"></script>
+    <script src="analysis.js"></script>
+    <script src="regions.js"></script>
+    <script src="selection.js"></script>
+    <script src="tools.js"></script>
+    <script src="designer.js"></script>
+    <script src="export.js"></script>
+    <script src="research.js"></script>
+    <script src="engines.js"></script>
+    <script src="crate.js"></script>
+    <script src="generation.js"></script>
+    <script src="producer.js"></script>
+    <script src="actions.js"></script>
+  </body>
+</html>
