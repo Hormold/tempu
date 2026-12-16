@@ -9,7 +9,7 @@ function fail(e) {
 }
 window.addEventListener('unhandledrejection', (e) => fail(e.reason));
 function modal(title, html, style = '') {
-  $('modal').className = style;
+  dismissMenu();$('modal').className = style;
   $('modal').onclose = null;
   $('modal').oncancel = null;
   $('heading').textContent = title;
@@ -17,13 +17,7 @@ function modal(title, html, style = '') {
   $('modal').showModal();
 }
 function menu(title, items, note = '') {
-  modal(title, note + items.map(([k], i) => btn('item' + i, esc(k))).join(''));
-  items.forEach(([, f], i) =>
-    on('item' + i, () => {
-      $('modal').close();
-      f();
-    }),
-  );
+  anchoredMenu(title,items,note)
 }
 function ask(title, value, done) {
   modal(
@@ -192,19 +186,9 @@ function replace(s) {
   view = 'arrange';
   cycle = false;
   zoom = 1;
-  commit(s);
+  return commit(s);
 }
-function fresh() {
-  menu(
-    'Start a session',
-    [
-      ['Blank session', () => replace(blank())],
-      ['Violet Hour · demo', () => replace(demo())],
-      ['Save current project…', saveSong],
-    ],
-    '<p>Save a copy first if you want to keep the current autosave.</p>',
-  );
-}
+function fresh(){switchSession(blank())}
 async function saveSong() {
   if (locked()) return;
   if (await bridge('save', JSON.stringify(song), { name: song.title }))
@@ -213,7 +197,7 @@ async function saveSong() {
 async function openSong() {
   if (locked()) return;
   let data = await bridge('open');
-  if (data) replace(valid(JSON.parse(data)));
+  if (data) switchSession(valid(JSON.parse(data)));
 }
 function newLayer() {
   if (locked()) return;
@@ -531,7 +515,7 @@ function chat() {
             '</div>',
         )
         .join('')
-    : `<div class="welcome"><div class="aurora" aria-hidden="true">${sequence(45, (i) => '<b style="height:' + Math.round(6 + 47 * Math.pow(Math.sin(i * 0.205), 2) * (0.34 + 0.66 * Math.sin(i * 0.74) ** 2)) + 'px"></b>').join('')}</div><h2>${focus === null ? 'What are we making?' : 'Shape your selection'}</h2><p>${focus === null ? 'Describe a track or point to clips in the timeline. Preview the result before keeping it.' : 'Only the highlighted parts can change. The rest of the mix gives the agent context.'}</p>${ideas.map((v, i) => btn('idea' + i, icon(['loops', 'wave', 'star'][i], 16) + esc(v) + '<span>↗</span>', 'suggest')).join('')}</div>`;
+    : `<div class="welcome"><div class="aurora" aria-hidden="true">${sequence(45, (i) => '<b style="height:' + Math.round(6 + 47 * Math.pow(Math.sin(i * 0.205), 2) * (0.34 + 0.66 * Math.sin(i * 0.74) ** 2)) + 'px"></b>').join('')}</div><h2>${focus === null ? 'What are we making?' : 'Shape your selection'}</h2><p>${focus === null ? 'Describe a track or point to clips in the timeline. Preview the result before keeping it.' : 'Only the highlighted parts can change. The rest of the mix gives the agent context.'}</p>${ideas.map((v, i) => btn('idea' + i, icon(['album','disc','layers'][i], 17) + esc(v) + '<span>↗</span>', 'suggest')).join('')}</div>`;
   if (!song.chat.length)
     ideas.forEach((v, i) =>
       on('idea' + i, () => {
@@ -730,37 +714,7 @@ async function refreshAuth() {
     }
   chat();
 }
-async function providers() {
-  status = await bridge('status');
-  await refreshAuth();
-  menu(
-    'Choose an agent',
-    ['codex', 'claude'].flatMap((p) => [
-      [
-        (p === 'codex' ? 'Codex · GPT-6.3 Astra' : 'Claude Code') +
-          (status[p]
-            ? status[p + 'Auth']
-              ? '   ·   Signed in'
-              : '   ·   Check sign-in'
-            : '   ·   Install required'),
-        () => {
-          provider = p;
-          localStorage.provider = p;
-          chat();
-        },
-      ],
-      ...(status[p]
-        ? [
-            [
-              p === 'codex' ? 'Sign in to Codex…' : 'Sign in to Claude…',
-              () => bridge('login', p),
-            ],
-          ]
-        : []),
-    ]),
-    '<p>Uses your existing command-line sign-in. In Terminal, run <code>codex login</code> or <code>claude auth login</code> if needed.</p><p>Your request, layer names, score, audio statistics and recent chat go to the selected provider. Subscription limits apply.</p>',
-  );
-}
+function providers(){settingsView('agents')}
 function setup() {
   for (let k of Object.keys(paths))
     if ($(k))
@@ -781,20 +735,7 @@ function setup() {
   on('rewind', () => seek(cycle ? range()[0] : 0));
   on('save', saveSong);
   on('export', () => exportStudio());
-  on('project', () =>
-    menu(song.title, [
-      [
-        'Rename…',
-        () =>
-          ask('Project name', song.title, (title) =>
-            edit((s) => (s.title = title)),
-          ),
-      ],
-      ['New session…', fresh],
-      ['Open project…', openSong],
-      ['Save as…', saveSong],
-    ]),
-  );
+  setupExperience()
   on('undo', () => historyStep(false));
   on('redo', () => historyStep(true));
   on('dock', toggleChat);
@@ -896,12 +837,12 @@ async function start() {
   tick();
   if (window.checking) await refreshAuth();
   else refreshAuth();
-  if (window.checking) await testApp();
+  if (window.checking) await testApp();else if(!saved&&!localStorage.welcomed)welcome(true);
 }
 async function testApp() {
   const wait = () => new Promise((resolve) => setTimeout(resolve, 350));
   await wait();
-  await bridge('shot', 'studio');
+  await bridge('shot', 'studio');await experienceCheck(wait);
 
   check(
     !$('full') && !$('scope') && !$('expand') && $('pickRow').hidden,

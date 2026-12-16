@@ -58,6 +58,7 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
         ("Toggle Chat", "toggleChat:", "j"), ("Minimize", "performMiniaturize:", "m"),
         ("Full Screen", "toggleFullScreen:", "f"),
       ])
+    studioMenus(menu)
     NSApp.mainMenu = menu
     let config = WKWebViewConfiguration()
     config.mediaTypesRequiringUserActionForPlayback = []
@@ -181,7 +182,9 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
         previous: d["previous"] as? String, reply: reply)
       return
     }
-    if op == "login" {
+    if op=="version"{reply(appVersion,nil);return}
+    if op=="release"{checkRelease(reply);return}
+    if op=="login" {
       guard ["codex", "claude"].contains(value),
         let url = Bundle.main.url(
           forResource: value == "codex" ? "Connect Codex" : "Connect Claude",
@@ -191,6 +194,14 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
         return
       }
       reply(NSWorkspace.shared.open(url), nil)
+      return
+    }
+    if op=="previous"{
+      queue.async{
+        let prior=support.appendingPathComponent(practice ? "PracticePrevious.json":"Previous.json")
+        let content=(try? String(contentsOf:prior,encoding:.utf8)) ?? ""
+        DispatchQueue.main.async{reply(content,nil)}
+      }
       return
     }
     if op == "citation" {
@@ -282,7 +293,7 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
     }
     if testing && op == "shot" {
       let name =
-        ["crate", "editor", "export", "sound", "sampler"].contains(value) ? value : "studio"
+        ["crate", "editor", "export", "sound", "sampler","welcome","settings","project","mixer","create"].contains(value) ? value : "studio"
       web.takeSnapshot(with: nil) { img, err in
         if let data = img?.tiffRepresentation,
           let png = NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])
@@ -351,7 +362,12 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
         case "restore":
           result = testing ? "" : (try? String(contentsOf: autosave, encoding: .utf8)) ?? ""
         case "autosave":
-          if !testing { try value.write(to: autosave, atomically: true, encoding: .utf8) }
+          if !testing {
+      if let previous=d["previous"] as? String{
+        try previous.write(to:support.appendingPathComponent(practice ? "PracticePrevious.json":"Previous.json"),atomically:true,encoding:.utf8)
+      }
+      try value.write(to: autosave, atomically: true, encoding: .utf8)
+    }
           result = true
         case "auth":
           let cli = binary(value)
