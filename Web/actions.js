@@ -644,7 +644,8 @@ async function send(crated = null) {
     let plan, next, prepared;
     if (composing) {
       ({ plan, next, prepared } = await produceSong(q, context));
-      const develop=localStorage.autoDevelop==='true'||listenIntent(q)===3
+      const develop =
+        localStorage.autoDevelop === 'true' || listenIntent(q) === 3;
       if (
         plan.edits.length &&
         status.listener &&
@@ -652,9 +653,16 @@ async function send(crated = null) {
       ) {
         try {
           listenControl(true);
-          const heard = await hearMix(next, prepared, 'your first draft',develop);
+          const heard = await hearMix(
+            next,
+            prepared,
+            'your first draft',
+            develop,
+          );
           plan.message += '\n\nLocal listen · ' + heard.critique;
-          const result = develop?await developSong(next,prepared,q,heard):await refineMix(next, prepared, q, heard, true);
+          const result = develop
+            ? await developSong(next, prepared, q, heard)
+            : await refineMix(next, prepared, q, heard, true);
           next = result.best;
           prepared = result.audio;
           plan.message += '\n' + result.text;
@@ -1069,7 +1077,8 @@ async function testApp() {
     $('reversePad').click();
     await wait();
     await bridge('shot', 'sampler');
-    if (!window.integration) return bridge('finish', 'PASS sampler and portable project');
+    if (!window.integration)
+      return bridge('finish', 'PASS sampler and portable project');
     $('write').click();
     while (busy) await wait();
     check(
