@@ -368,3 +368,25 @@
     max-width: 200px;
   }
 }
+
+/* Keep the moving light within the glyphs, even for wrapped status lines. */
+#conversation .progress {
+  width: fit-content;
+  max-width: 100%;
+  color: #b9bdcb;
+}
+@keyframes studioGlint {
+  0% { background-position: 100% center; }
+  84%, 100% { background-position: 0% center; }
+}
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  body:not(.calm) #conversation .progress {
+    background-image: linear-gradient(105deg,
+      #aeb3c2 35%, #c5c8ee 43%, #f6f8ff 49%, #d7e9ff 53%, #aeb3c2 65%);
+    background-size: 300% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: studioGlint 2.65s ease-in-out infinite;
+  }
+}

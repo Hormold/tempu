@@ -93,7 +93,7 @@ function applyModel(p, id, effort) {
       ? effort
       : '';
   dismissMenu();
-  renderModel();
+  chat();
   $('prompt').focus();
 }
 function modelPicker() {

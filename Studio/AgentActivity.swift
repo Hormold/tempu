@@ -162,6 +162,11 @@ func checkAgentActivity() throws {
         (try? AgentChoice(["provider":"claude","model":"opus","effort":"bogus"])) == nil,
         try !AgentChoice(["provider":"claude"]).arguments(research:false).contains("--model")
   else { throw Issue("Model routing or token count failed.") }
+  let expired = #"{"session_id":"private","result":"Failed to authenticate: this login reached its time limit and cannot be renewed."}"#
+  let notice = agentFailure("claude",expired).localizedDescription
+  guard notice.contains("needs a fresh sign-in"), !notice.contains("private"),
+        !agentFailure("claude","unknown private error").localizedDescription.contains("private")
+  else { throw Issue("CLI diagnostics leaked or lost the sign-in action.") }
   let request: Dict = ["provider":"local","session":UUID().uuidString]
   _ = try? AgentHistory.call(request,prompt:"private test",research:true)
   var paused = request

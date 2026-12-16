@@ -101,6 +101,8 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
             + (CommandLine.arguments.contains("--sampler-shot") ? "true" : "false")
             + ";window.voiceAgents="
             + (CommandLine.arguments.contains("--voice-agents") ? "true" : "false")
+            + ";window.localRhythm="
+            + (CommandLine.arguments.contains("--local-rhythm") ? "true" : "false")
             + ";window.integration="
             + (CommandLine.arguments.contains("--integration") ? "true" : "false"),
           injectionTime: .atDocumentStart, forMainFrameOnly: true))
