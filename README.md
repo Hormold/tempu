@@ -1,18 +1,22 @@
-# Relay Studio
+# TEMPU
 
 **Make music with your own coding agent.** A Mac arrangement editor with a conversation beside it. Ask Codex or Claude Code for a bass line, pull it apart in the piano roll, then take the session into Logic.
 
-![Relay Studio with the seven layers of Violet Hour, regions on a 16-bar timeline and Studio chat](docs/studio.png)
+![TEMPU with the seven layers of Violet Hour, regions on a 16-bar timeline and Studio chat](docs/studio.png)
 
 Built by [Ethan](https://x.com/ethanplusai) · [MIT](LICENSE) · macOS · Local audio engine
 
+## Opening existing projects
+
+Use **⌘O** to open either a `.tempu` project or a legacy `.relay` file. **⌘S** saves a new `.tempu` file. First launch copies autosaves, Crate metadata and audio into `~/Library/Application Support/TEMPU` if the new library is absent. It leaves the original library in place. Later edits in the two apps are independent. Existing Keychain credentials and the optional separator environment remain usable. Choose your agent again in Settings if needed.
+
 ## Try it in a minute
 
-On first launch, the walkthrough introduces Studio chat and checks the agents on your Mac. Press **⌘,** for Settings at any time. Use **Agents** to check your connection, and **Updates** to check [GitHub Releases](https://github.com/ethanplusai/relay-studio/releases) manually. Updates never install automatically.
+On first launch, the walkthrough introduces Studio chat and checks the agents on your Mac. Press **⌘,** for Settings at any time. Use **Agents** to check your connection, and **Updates** to check [GitHub Releases](https://github.com/ethanplusai/tempu/releases) manually. Updates never install automatically.
 
 <details><summary>First launch and agent setup</summary>
 
-![Welcome to Relay Studio](docs/welcome.png)
+![Welcome to TEMPU](docs/welcome.png)
 ![Agent settings](docs/settings.png)
 
 </details>
@@ -34,22 +38,22 @@ Song requests on an empty timeline use a separate arrangement workflow. Give it 
 
 **Choose the source material.** Ask for “MIDI only” to skip samples or “only use my references” to limit the recording pool to attached sources. If the library has no usable loops, the producer can still write notes. Apple loops are fitted locally with pitch-preserving time stretch where necessary. A pitch shift on a chop still changes its speed. Extreme stretch, harmonically unrelated samples and poor cuts can sound rough.
 
-**Audition and revise.** Relay checks bar ranges and source cuts, estimates starting levels from short isolated renders, then measures the full preview. A silent render or invalid proposal can trigger one corrective CLI request. A long pause is flagged for review. These checks do not judge musical taste, and the preview is not a master. Press Space, keep a promising take, then try a focused request such as “Keep this guitar timing. Use a little less room and move it left.” The first accepted brief and up to five recent accepted directions remain in the project context for revisions. Select a layer or clip to enforce the edit boundary. Use **⌘S** to save the entire project before switching.
+**Audition and revise.** TEMPU checks bar ranges and source cuts, estimates starting levels from short isolated renders, then measures the full preview. A silent render or invalid proposal can trigger one corrective CLI request. A long pause is flagged for review. These checks do not judge musical taste, and the preview is not a master. Press Space, keep a promising take, then try a focused request such as “Keep this guitar timing. Use a little less room and move it left.” The first accepted brief and up to five recent accepted directions remain in the project context for revisions. Select a layer or clip to enforce the edit boundary. Use **⌘S** to save the entire project before switching.
 
-For a separate songwriting autosave, launch `"build/Relay Studio.app/Contents/MacOS/Relay Studio" --songwriting`. It starts blank the first time and restores Songwriting.json on subsequent launches. Use only one window per autosave mode.
+For a separate songwriting autosave, launch `"build/TEMPU.app/Contents/MacOS/TEMPU" --songwriting`. It starts blank the first time and restores Songwriting.json on subsequent launches. Use only one window per autosave mode.
 
 ## Listen back on Apple silicon
 
 Open **Listen** beside Send. **Listen and critique** renders the mix and runs [MOSS-Music](https://huggingface.co/mlx-community/MOSS-Music-8B-Thinking-4bit) locally. It accepts songs up to four minutes. Allow several minutes per pass. **Stop** takes effect after the current step. The temporary 16 kHz WAV is removed after processing. The model can mishear instruments, dynamics and timing. Check its notes against playback.
 
-Clear the selection and ask “Listen back and keep improving this mix. Keep the hook, give the kick more space.” Relay sends the written review, section levels, active layer indices, mix controls and brief to your chosen agent. Each pass uses up to two agent calls. Relay validates mix edits, renders again, listens again and compares reports. Big level shifts, new long gaps or a tie favor the previous mix. A preferred edit opens for A/B playback before **Keep**. Only mix settings and automation can change here. Request arrangement changes in regular chat.
+Clear the selection and ask “Listen back and keep improving this mix. Keep the hook, give the kick more space.” TEMPU sends the written review, section levels, active layer indices, mix controls and brief to your chosen agent. Each pass uses up to two agent calls. TEMPU validates mix edits, renders again, listens again and compares reports. Big level shifts, new long gaps or a tie favor the previous mix. A preferred edit opens for A/B playback before **Keep**. Only mix settings and automation can change here. Request arrangement changes in regular chat.
 
 **Listen, revise and compare** tries one pass. “Keep improving” or “iterate” allows up to two, stopping early without a win. Enable **Review and refine new songs automatically** under Listen for a single pass on each new chat composition before preview. This is off by default. A failed review leaves the draft available.
 
-Optional setup with uv and about 6 GB of model storage. Relay also recognizes an existing compatible Resonance environment. Restart Relay after setup.
+Optional setup with uv and about 6 GB of model storage. TEMPU also recognizes an existing compatible Resonance environment. Restart TEMPU after setup.
 
 ```sh
-envdir="$HOME/Library/Application Support/Relay Studio/listener"
+envdir="$HOME/Library/Application Support/TEMPU/listener"
 uv venv --python 3.12 "$envdir"
 uv pip install --python "$envdir/bin/python" 'mlx-audio==0.6.11'
 HF_HUB_DISABLE_IMPLICIT_TOKEN=1 "$envdir/bin/python" - <<'PYTHON'
@@ -90,20 +94,20 @@ Open **Crate → Create**, or ask in the sidebar. Pick up to ten takes. Let your
 
 Click a layer name to select the whole part. Click a clip to select just one passage. **⌘ click** adds or removes individual targets. **Shift-click** extends a range across layers and time. Hover for the layer and bar range. Press Escape or click Clear to return to the whole song.
 
-Try selecting just the kick and bass in bars five through eight. Ask *“Shorten the bass whenever the kick lands, then give the last beat a pickup.”* If the pattern repeats elsewhere, Relay creates a separate take for the selected clips. You can switch back and forth before keeping it.
+Try selecting just the kick and bass in bars five through eight. Ask *“Shorten the bass whenever the kick lands, then give the last beat a pickup.”* If the pattern repeats elsewhere, TEMPU creates a separate take for the selected clips. You can switch back and forth before keeping it.
 
 ## From a reference to your own arrangement
 
 > Create a beat like Big Sean. Compare three records, explain who produced each one and give me a sparse verse with a bigger hook.
 
-With the selection clear, ask in the sidebar. Relay requests a separate web search from the signed-in agent. Open **References → Research notes** to inspect the sources and the production ideas inferred from them. The agent turns the study into a playable preview. **Keep** accepts it. **Discard** restores your arrangement. Select just the drums first if you only want the groove changed.
+With the selection clear, ask in the sidebar. TEMPU requests a separate web search from the signed-in agent. Open **References → Research notes** to inspect the sources and the production ideas inferred from them. The agent turns the study into a playable preview. **Keep** accepts it. **Discard** restores your arrangement. Select just the drums first if you only want the groove changed.
 
-A title gives the agent a research starting point. Relay does not fetch a commercial recording. Search results can be incomplete or mistaken. If search fails, Relay labels the fallback. For timing and sound measurements, bring your own recordings.
+A title gives the agent a research starting point. TEMPU does not fetch a commercial recording. Search results can be incomplete or mistaken. If search fails, TEMPU labels the fallback. For timing and sound measurements, bring your own recordings.
 
 1. Open **References** and add up to four files at a time. **Add & separate** also measures each of four stems when the local separator is installed.
 2. Listen and mark **Drums**, **Bass**, **Texture** or **Structure** on different sources. These preferences travel with the project.
 3. Try *“Take the space between kicks from the first reference and the bass movement from the second. Leave my chords alone.”* Select the parts you want changed to enforce that boundary.
-4. Click **Sample** on a reference to prepare a request. Or ask *“Find a soul piano loop, chop it into a two-bar hook and reverse the last hit.”* Relay can offer the agent matching installed Apple Loops. Review the resulting audio regions alongside the original.
+4. Click **Sample** on a reference to prepare a request. Or ask *“Find a soul piano loop, chop it into a two-bar hook and reverse the last hit.”* TEMPU can offer the agent matching installed Apple Loops. Review the resulting audio regions alongside the original.
 
 ![Slice a loop into eight pads, pitch and reverse individual cuts and program a phrase](docs/sampler.png)
 
@@ -112,10 +116,10 @@ A title gives the agent a research starting point. Relay does not fetch a commer
 Use a recent macOS with Xcode command-line tools. Tested on Apple silicon with macOS 26 and Swift 6.2. The core app uses system frameworks, with no package manager, background server or account required for playback.
 
 ```sh
-git clone https://github.com/ethanplusai/relay-studio.git
-cd relay-studio
+git clone https://github.com/ethanplusai/tempu.git
+cd tempu
 ./build.sh
-open "build/Relay Studio.app"
+open "build/TEMPU.app"
 ```
 
 You can copy the built app to Applications. This is an ad-hoc signed source build. There is no notarized installer yet.
@@ -124,7 +128,7 @@ For chat, install [Codex CLI](https://developers.openai.com/codex/cli/) or [Clau
 
 ## From a loop to a song
 
-| To do this | In Relay Studio |
+| To do this | In TEMPU |
 | --- | --- |
 | Sketch an arrangement | Click the project title to start blank, open the demo, rename, or restore the previous session. Change BPM in the transport and bar count at the bottom. |
 | Shape a sound | Click a layer. Choose a synth or an Apple sampler preset. Start with one of 12 patches. Try pitch drop and glide on an 808, ratio and depth on an FM mallet, or filter, delay, compression and reverb on a sampled break. |
@@ -146,14 +150,14 @@ Press **⌘E** and pick a destination format. The panel estimates duration and d
 - WAV supports 16 or 24-bit PCM at 44.1 or 48 kHz. Select clips first to export just the time from the earliest selection start to the latest end.
 - **MIDI** carries tempo, timing, notes and velocities. Use WAV for samples, instrument sounds and effects.
 
-![Export format, sample rate, time range and normalization in Relay Studio](docs/export.png)
+![Export format, sample rate, time range and normalization in TEMPU](docs/export.png)
 
 ## Editing at speed
 
 | Tool | Gesture |
 | --- | --- |
 | Pointer · V | Move a group, Option-drag a copy, trim from either edge. Left/right arrows nudge by the Snap setting. Hold Control while dragging to bypass snapping. |
-| Marquee · R | Drag through a passage across one or more lanes. Relay cuts both edges and selects the middle. Ask the agent about it, move it, delete it or loop it. Undo restores the original cuts. |
+| Marquee · R | Drag through a passage across one or more lanes. TEMPU cuts both edges and selects the middle. Ask the agent about it, move it, delete it or loop it. Undo restores the original cuts. |
 | Scissors · T | Click at the cut point. ⌘T splits selected layers or clips at the playhead. For imported audio, Edit → Slice at transients uses the first detected attacks in the source. |
 | Fade · F | Drag from the left or right half to set the corresponding fade length. Enter exact beat lengths and clip gain in Region. |
 | Eraser · E | Click to remove a clip. Delete removes the current region selection. |
@@ -176,7 +180,7 @@ Use audio you have permission to sample and distribute. Audio imported into the 
 The **Separate into four stems** action runs [HTDemucs](https://github.com/facebookresearch/demucs) locally. It creates drums, bass, other and vocals, then mutes the source. Some bleed is normal. For a Mac already set up with Python, Torch, NumPy, safetensors and the Demucs package, link the environment directory into the app’s support folder.
 
 ```sh
-support="$HOME/Library/Application Support/Relay Studio"
+support="$HOME/Library/Application Support/TEMPU"
 mkdir -p "$support"
 ln -s /absolute/path/to/your/venv "$support/venv"
 ```
@@ -185,7 +189,7 @@ The optional helper expects the [HTDemucs checkpoint](https://huggingface.co/ade
 
 ### Your projects and your data
 
-- **Save As** writes a self-contained `.relay` file with score, chat and embedded audio. Save a copy before switching projects. Autosave holds the most recent session, including both versions of a pending preview, in `~/Library/Application Support/Relay Studio`. Imported audio stays there for reuse, including audio from older sessions. Project files can be large.
+- **Save As** writes a self-contained `.tempu` file with score, chat and embedded audio. Save a copy before switching projects. Autosave holds the most recent session, including both versions of a pending preview, in `~/Library/Application Support/TEMPU`. Imported audio stays there for reuse, including audio from older sessions. Project files can be large.
 - Chat sends your request, score, layer names, playhead, recent conversation, retained brief excerpts, shortlisted loop names and metadata, and local audio measurements to the chosen CLI. The agent also receives reference names, preferences, estimated pitch, transients, energy, spectral balance and stereo width. For artist and song requests, a separate online search receives the subject extracted from your text. Keep sensitive information out of search requests. The coding agent receives no audio files. Only an explicitly approved instrumental reference goes to Google. MIDI estimates work best on a single clear voice. Listen back runs locally. Written reviews appear in chat and may be included in subsequent agent requests.
 - Crate is shared across projects on this Mac. Recordings, prompts, favorites, preference notes and optional Google interaction IDs stay in the app support directory. Hiding a record retains its audio. A portable project includes the audio it uses. It excludes the rest of the library, API credentials and Google edit history.
 - Agent-directed Crate generation shares up to 12 saved preference summaries with your selected coding agent. Review the final text before sharing it with Google.
@@ -193,7 +197,7 @@ The optional helper expects the [HTDemucs checkpoint](https://huggingface.co/ade
 
 ## Practice and offline rendering
 
-Start a separate practice session with `"build/Relay Studio.app/Contents/MacOS/Relay Studio" --practice`. It uses its own autosave. Render a portable project without touching your session with `"build/Relay Studio.app/Contents/MacOS/Relay Studio" --render input.relay mix.wav`. The destination must be a new file.
+Start a separate practice session with `"build/TEMPU.app/Contents/MacOS/TEMPU" --practice`. It uses its own autosave. Render a portable project without touching your session with `"build/TEMPU.app/Contents/MacOS/TEMPU" --render input.tempu mix.wav`. The destination must be a new file.
 
 ## Development
 

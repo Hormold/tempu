@@ -8,6 +8,7 @@ func listenerPython() -> URL? {
   guard fm.isReadableFile(atPath: snapshot.path) else { return nil }
   return [
     appData.appendingPathComponent("listener/bin/python"),
+    legacyLibrary.appendingPathComponent("listener/bin/python"),
     home.appendingPathComponent("Library/Application Support/Resonance/.venv/bin/python"),
   ]
   .first { fm.isExecutableFile(atPath: $0.path) }
@@ -30,7 +31,7 @@ func listenToMix(_ value: String, musical: Bool) throws -> String {
   let file = dir.appendingPathComponent("listen.wav")
   try audio.write(to: file)
   let output = try run(python.path, ["-I", script, file.path, musical ? "song" : "mix"], timeout: 360)
-  let marker = "RELAY_REPORT "
+  let marker = "TEMPU_REPORT "
   guard let line = output.split(separator: "\n").last(where: { $0.hasPrefix(marker) }) else {
     throw Issue("The listener did not return a critique.")
   }

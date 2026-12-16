@@ -4,7 +4,7 @@ import Foundation
 typealias Dict = [String: Any]
 let fm = FileManager.default
 let home = fm.homeDirectoryForCurrentUser
-let appData = home.appendingPathComponent("Library/Application Support/Relay Studio")
+let appData = home.appendingPathComponent("Library/Application Support/TEMPU")
 let support = testing ? fm.temporaryDirectory.appendingPathComponent(UUID().uuidString) : appData
 let library = URL(fileURLWithPath: "/Library/Audio/Apple Loops/Apple")
 let temp = fm.temporaryDirectory
@@ -151,7 +151,7 @@ func split(_ key: String) throws -> [Dict] {
   guard let script = Bundle.main.path(forResource: "separate", ofType: "py") else {
     throw Issue("Missing separator")
   }
-  _ = try run(appData.path + "/venv/bin/python", [script, file.path, dir.path], timeout: 1200)
+  _ = try run(separatorPython, [script, file.path, dir.path], timeout: 1200)
   return try ["Drums", "Bass", "Other", "Vocals"].map {
     try importAudio(dir.appendingPathComponent($0 + ".wav"))
   }
@@ -251,5 +251,5 @@ func safeTitle(_ raw: String) -> String {
   let clean = String(raw.prefix(100)).components(
     separatedBy: CharacterSet(charactersIn: "/:").union(.controlCharacters)
   ).joined(separator: "-").trimmingCharacters(in: .whitespacesAndNewlines)
-  return clean.isEmpty || clean.hasPrefix(".") ? "Relay Mix" : clean
+  return clean.isEmpty || clean.hasPrefix(".") ? "TEMPU Mix" : clean
 }

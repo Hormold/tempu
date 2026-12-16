@@ -19,10 +19,10 @@ extension Host {
       m.insertItem(item, at: position ?? m.numberOfItems)
     }
     func divider(_ name: String) { menu(name).addItem(.separator()) }
-    let app = menu("Relay Studio")
+    let app = menu("TEMPU")
     app.insertItem(.separator(), at: 1)
-    command("Relay Studio", "Settings…", "settings", ",", 2)
-    command("Relay Studio", "Check for Updates…", "updates", "", 3)
+    command("TEMPU", "Settings…", "settings", ",", 2)
+    command("TEMPU", "Check for Updates…", "updates", "", 3)
     app.insertItem(.separator(), at: 4)
     menu("File").item(at: 0)?.title = "New Blank Session"
     command("File", "Open Demo", "demo", "", 1)
@@ -50,7 +50,7 @@ extension Host {
     divider("Studio")
     command("Studio", "Create Recordings…", "create")
     command("Studio", "Music Generation…", "music")
-    command("Help", "Welcome to Relay Studio", "welcome")
+    command("Help", "Welcome to TEMPU", "welcome")
     command("Help", "Keyboard Shortcuts", "shortcuts", "/")
     command("Help", "User Guide", "guide")
     command("Help", "Report an Issue…", "issue")
@@ -64,7 +64,7 @@ extension Host {
 let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0"
 func checkRelease(_ reply: @escaping (Any?, String?) -> Void) {
   let session = URLSession(configuration: .ephemeral)
-  let url = URL(string: "https://api.github.com/repos/ethanplusai/relay-studio/releases/latest")!
+  let url = URL(string: "https://api.github.com/repos/ethanplusai/tempu/releases/latest")!
   session.dataTask(with: url) { data, response, _ in
     defer { session.finishTasksAndInvalidate() }
     let code = (response as? HTTPURLResponse)?.statusCode
@@ -74,10 +74,10 @@ func checkRelease(_ reply: @escaping (Any?, String?) -> Void) {
       let tag = release["tag_name"] as? String,
       tag.range(of: #"^v[0-9]+\.[0-9]+\.[0-9]+$"#, options: .regularExpression) != nil,
       let files = release["assets"] as? [Dict],
-      let file = files.first(where: { $0["name"] as? String == "Relay-Studio.zip" }),
+      let file = files.first(where: { $0["name"] as? String == "TEMPU.zip" }),
       file["state"] as? String == "uploaded", (file["size"] as? Int ?? 0) > 0,
       file["browser_download_url"] as? String ==
-        "https://github.com/ethanplusai/relay-studio/releases/download/\(tag)/Relay-Studio.zip",
+        "https://github.com/ethanplusai/tempu/releases/download/\(tag)/TEMPU.zip",
       let digest = file["digest"] as? String,
       digest.range(of: #"^sha256:[a-f0-9]{64}$"#, options: .regularExpression) != nil,
       let notes = release["body"] as? String,

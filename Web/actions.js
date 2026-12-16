@@ -1035,7 +1035,7 @@ async function testApp() {
     solo.getChannelData(0).every((x, i) => Math.abs(x - stem[i]) < 0.0001),
     'Solo differs from stem',
   );
-  if (window.integration) {
+  if (window.integration || window.samplerShot) {
     const loops = await bridge('loops');
     check(loops.length > 0, 'No installed Apple Loops');
     const ref = await bridge(
@@ -1069,6 +1069,7 @@ async function testApp() {
     $('reversePad').click();
     await wait();
     await bridge('shot', 'sampler');
+    if (!window.integration) return bridge('finish', 'PASS sampler and portable project');
     $('write').click();
     while (busy) await wait();
     check(

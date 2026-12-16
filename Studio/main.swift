@@ -17,7 +17,14 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
   var window: NSWindow!
   var web: WKWebView!
   func applicationDidFinishLaunching(_ note: Notification) {
-    do { try fm.createDirectory(at: support, withIntermediateDirectories: true) } catch {
+    do {
+      if testing {
+        try fm.createDirectory(at: support, withIntermediateDirectories: true)
+        if !rendering { try checkLibraryUpgrade(in: support) }
+      } else {
+        try prepareLibrary(at: support, from: legacyLibrary)
+      }
+    } catch {
       NSApp.presentError(error)
       NSApp.terminate(nil)
       return
@@ -32,10 +39,10 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
       }
     }
     section(
-      "Relay Studio",
+      "TEMPU",
       [
-        ("About Relay Studio", "orderFrontStandardAboutPanel:", ""),
-        ("Hide Relay Studio", "hide:", "h"), ("Quit Relay Studio", "terminate:", "q"),
+        ("About TEMPU", "orderFrontStandardAboutPanel:", ""),
+        ("Hide TEMPU", "hide:", "h"), ("Quit TEMPU", "terminate:", "q"),
       ])
     section(
       "File",
@@ -63,13 +70,13 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
     if testing {
       let labels = menu.items.compactMap { $0.submenu?.title }
       precondition(
-        labels == ["Relay Studio", "File", "Edit", "View", "Track", "Playback", "Studio", "Help"],
+        labels == ["TEMPU", "File", "Edit", "View", "Track", "Playback", "Studio", "Help"],
         "Unexpected menus: " + labels.joined(separator: ", "))
       precondition(menu.items.first?.submenu?.item(withTitle: "Settings…")?.keyEquivalent == ",")
     }
     let config = WKWebViewConfiguration()
     config.mediaTypesRequiringUserActionForPlayback = []
-    config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "relay")
+    config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "tempu")
     // Offline bounces never show a window. WebKit otherwise suspends longer renders.
     if rendering, #available(macOS 14.0, *) {
       config.preferences.inactiveSchedulingPolicy = .none
@@ -85,7 +92,9 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
       config.userContentController.addUserScript(
         WKUserScript(
           source: "window.rendering=" + (rendering ? "true" : "false")
-            + ";window.checking=true;window.integration="
+            + ";window.checking=true;window.samplerShot="
+            + (CommandLine.arguments.contains("--sampler-shot") ? "true" : "false")
+            + ";window.integration="
             + (CommandLine.arguments.contains("--integration") ? "true" : "false"),
           injectionTime: .atDocumentStart, forMainFrameOnly: true))
     }
@@ -103,14 +112,14 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
     )
     window.title =
       songwriting
-      ? "Relay Studio · Songwriting" : practice ? "Relay Studio · Practice" : "Relay Studio"
+      ? "TEMPU · Songwriting" : practice ? "TEMPU · Practice" : "TEMPU"
     window.titlebarAppearsTransparent = true
     window.isReleasedWhenClosed = false
     window.backgroundColor = NSColor(srgbRed: 0.055, green: 0.059, blue: 0.071, alpha: 1)
     window.contentView = web
     window.minSize = NSSize(width: 980, height: 630)
     window.center()
-    if !testing && !practice && !songwriting { window.setFrameAutosaveName("RelayStudioMain") }
+    if !testing && !practice && !songwriting { window.setFrameAutosaveName("TEMPUMain") }
     if !rendering {
       window.makeKeyAndOrderFront(nil)
       NSApp.activate(ignoringOtherApps: true)
@@ -293,7 +302,7 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
       let panel = NSSavePanel()
       panel.nameFieldStringValue =
         safeTitle(d["name"] as? String ?? "Mix")
-        + (op == "save" ? ".relay" : op == "midi" ? ".mid" : ".wav")
+        + (op == "save" ? ".tempu" : op == "midi" ? ".mid" : ".wav")
       guard panel.runModal() == .OK else {
         reply(false, nil)
         return
@@ -303,7 +312,7 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
     if op == "open" || op == "import" {
       let panel = NSOpenPanel()
       panel.allowedContentTypes =
-        op == "open" ? [UTType(filenameExtension: "relay") ?? .data] : [.audio]
+        op == "open" ? ["tempu", "relay"].compactMap { UTType(filenameExtension: $0) } : [.audio]
       guard panel.runModal() == .OK else {
         reply(false, nil)
         return
@@ -377,7 +386,7 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
           try bytes.write(to: path, options: .withoutOverwriting)
           result = true
         case "roundtrip" where testing:
-          let file = temp.appendingPathComponent(UUID().uuidString + ".relay")
+          let file = temp.appendingPathComponent(UUID().uuidString + ".tempu")
           defer { try? fm.removeItem(at: file) }
           try archive(value, to: file)
           result = try unpack(file)
@@ -405,7 +414,7 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
           result = [
             "codex": binary("codex") != nil, "claude": binary("claude") != nil,
             "listener": listenerPython() != nil,
-            "split": fm.isExecutableFile(atPath: appData.path + "/venv/bin/python"),
+            "split": fm.isExecutableFile(atPath: separatorPython),
           ]
         case "research": result = try agent(d["provider"] as? String ?? "", value, research: true)
         case "agent": result = try agent(d["provider"] as? String ?? "", value)

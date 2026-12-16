@@ -1,5 +1,5 @@
 const bridge = (op, value = '', extra = {}) =>
-  window.webkit.messageHandlers.relay.postMessage({ op, value, ...extra });
+  window.webkit.messageHandlers.tempu.postMessage({ op, value, ...extra });
 const ctx = new AudioContext({ sampleRate: 44100 }),
   sr = 44100,
   pi = Math.PI;

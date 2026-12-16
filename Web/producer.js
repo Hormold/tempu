@@ -131,7 +131,7 @@ async function sourceBank(q, refs) {
 function sessionDirection(q, sources, study) {
   return [
     productionCraft,
-    'Write an original, fully editable 4/4 song for Relay. Return ONLY one JSON object. Follow the request including length, omissions and instrumentation. If this is only a question answer with {"message":"...","edits":[]}.',
+    'Write an original, fully editable 4/4 song for TEMPU. Return ONLY one JSON object. Follow the request including length, omissions and instrumentation. If this is only a question answer with {"message":"...","edits":[]}.',
     'Act as a producer. Start from one identifiable musical idea. Before writing decide the groove, tonal center, contrasting response, moment of maximum impact and how it earns its return. Develop the motif instead of switching between unrelated loops. Let the natural attack and human swing survive. Separate kick, low bass and live percussion. Leave gaps in the bass at drum accents. Keep low frequencies centered. Use space, pickups, selective mutes, octave changes, reverse tails, call and answer. Avoid simultaneous busy leads, stacked full drum mixes and hard cuts across vocal phrases. An intimate introduction can make the drop feel bigger. Make the final return different.',
     'Default to 32 bars, 8-13 layers. For a full-length song aim for 64-88 bars with a bridge, second drop and a short ending. Honor explicit length first. Map the sections before deciding where layers enter. Vary the phrasing across sections. Do not claim to have heard anything or copied a master.',
     /heat m[ia]rage/i.test(q)
