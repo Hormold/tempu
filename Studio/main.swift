@@ -6,7 +6,9 @@ import WebKit
 let rendering = CommandLine.arguments.count == 4 && CommandLine.arguments[1] == "--render"
 let testing = CommandLine.arguments.contains("--check") || rendering
 let practice = CommandLine.arguments.contains("--practice")
-let autosave = support.appendingPathComponent(practice ? "Practice.json" : "Session.json")
+let songwriting = CommandLine.arguments.contains("--songwriting") && !testing && !practice
+let autosave = support.appendingPathComponent(
+  songwriting ? "Songwriting.json" : (practice ? "Practice.json" : "Session.json"))
 let queue = DispatchQueue(label: "Studio.Files")
 final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply,
   WKNavigationDelegate
@@ -64,6 +66,11 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
     if rendering, #available(macOS 14.0, *) {
       config.preferences.inactiveSchedulingPolicy = .none
     }
+    if songwriting {
+      config.userContentController.addUserScript(
+        WKUserScript(source: "window.songwriting=true", injectionTime: .atDocumentStart,
+          forMainFrameOnly: true))
+    }
     if testing {
       config.websiteDataStore = .nonPersistent()
       config.userContentController.addUserScript(
@@ -85,14 +92,14 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
       contentRect: NSRect(origin: .zero, size: size),
       styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false
     )
-    window.title = practice ? "Relay Studio · Practice" : "Relay Studio"
+    window.title = songwriting ? "Relay Studio · Songwriting" : practice ? "Relay Studio · Practice" : "Relay Studio"
     window.titlebarAppearsTransparent = true
     window.isReleasedWhenClosed = false
     window.backgroundColor = NSColor(srgbRed: 0.055, green: 0.059, blue: 0.071, alpha: 1)
     window.contentView = web
     window.minSize = NSSize(width: 980, height: 630)
     window.center()
-    if !testing && !practice { window.setFrameAutosaveName("RelayStudioMain") }
+    if !testing && !practice && !songwriting { window.setFrameAutosaveName("RelayStudioMain") }
     if !rendering {
       window.makeKeyAndOrderFront(nil)
       NSApp.activate(ignoringOtherApps: true)
@@ -361,6 +368,10 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
         case "agent": result = try agent(d["provider"] as? String ?? "", value)
         case "instrument": result = try instrument(d)
         case "loops": result = loops()
+        case "loopInfo":
+          guard let paths = d["paths"] as? [String], paths.count <= 96 else { throw Issue("Check the loop shortlist.") }
+          result = paths.map(loopInfo)
+        case "arrangedLoop": result = try arrangedLoop(value, bpm: d["bpm"] as? Double ?? 0)
         case "loop": result = try apple(value)
         case "import": result = try importAudio(dest!)
         case "read": result = try Data(contentsOf: asset(value)).base64EncodedString()
@@ -382,7 +393,7 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
     }
   }
 }
-if testing || practice {
+if testing || practice || songwriting {
   UserDefaults.standard.setVolatileDomain(
     ["ApplePersistenceIgnoreState": true, "NSQuitAlwaysKeepsWindows": false],
     forName: UserDefaults.argumentDomain)

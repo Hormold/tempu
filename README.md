@@ -15,6 +15,20 @@ Built by [Ethan](https://x.com/ethanplusai) · [MIT](LICENSE) · macOS · Local 
 
 The agent proposes edits to the score. The app checks the layer boundary and renders the notes locally. Changes to another layer or the tempo fail as a unit while a selection is active.
 
+## Write a song in chat
+
+Choose **New session → Blank session**. Type a brief or click **Start from Heat Mirage** to fill in a prompt you can change. For example,
+
+> Make a full song like Heat Mirage. Start with a chopped guitar phrase, answer it with sax, then open up into a heavier second drop. Keep it warm and leave space.
+
+Song requests on an empty timeline use a separate arrangement workflow. Give it a mood, a hook to protect, and one moment to build toward. Ask for a bar count or tempo if it matters. The producer defaults to a 32-bar sketch and aims for 64–88 bars when asked for a full song. It can write up to 32 new layers, including audio slices, synth parts and Apple instruments. It searches installed Apple Loops by musical role and reads available beat counts, key signatures and tempo. The Heat Mirage example favors related guitar takes, the sax replies and the drum sources used in the original study when installed. No artist recordings are bundled.
+
+**Choose the source material.** Ask for “MIDI only” to skip samples or “only use my references” to limit the recording pool to attached sources. If the library has no usable loops, the producer can still write notes. Apple loops are fitted locally with pitch-preserving time stretch where necessary. A pitch shift on a chop still changes its speed. Extreme stretch, harmonically unrelated samples and poor cuts can sound rough.
+
+**Audition and revise.** Relay checks bar ranges and source cuts, estimates starting levels from short isolated renders, then measures the full preview. A silent render or invalid proposal can trigger one corrective CLI request. A long pause is flagged for review. These checks do not judge musical taste, and the preview is not a master. Press Space, keep a promising take, then try a focused request such as “Keep this guitar timing. Use a little less room and move it left.” The first accepted brief and up to five recent accepted directions remain in the project context for revisions. Select a layer or clip to enforce the edit boundary. Use **⌘S** to save the entire project before switching.
+
+For a separate songwriting autosave, launch `"build/Relay Studio.app/Contents/MacOS/Relay Studio" --songwriting`. It starts blank the first time and restores Songwriting.json on subsequent launches. Use only one window per autosave mode.
+
 ## Make your own records to sample
 
 > Generate three dusty soul records for Crate. Give each one a different keyboard hook, then flip the first one into a beat.
@@ -141,7 +155,7 @@ The optional helper expects the [HTDemucs checkpoint](https://huggingface.co/ade
 ### Your projects and your data
 
 - **Save As** writes a self-contained `.relay` file with score, chat and embedded audio. Save a copy before switching projects. Autosave holds the most recent session, including both versions of a pending preview, in `~/Library/Application Support/Relay Studio`. Imported audio stays there for reuse, including audio from older sessions. Project files can be large.
-- Chat sends your request, score, layer names, playhead, recent conversation and local audio measurements to the chosen CLI. The agent also receives reference names, preferences, estimated pitch, transients, energy, spectral balance and stereo width. For artist and song requests, a separate online search receives the subject extracted from your text. Keep sensitive information out of search requests. The coding agent receives no audio files. Only an explicitly approved instrumental reference goes to Google. MIDI estimates work best on a single clear voice. The agent cannot directly listen to a mix through this integration.
+- Chat sends your request, score, layer names, playhead, recent conversation, retained brief excerpts, shortlisted loop names and metadata, and local audio measurements to the chosen CLI. The agent also receives reference names, preferences, estimated pitch, transients, energy, spectral balance and stereo width. For artist and song requests, a separate online search receives the subject extracted from your text. Keep sensitive information out of search requests. The coding agent receives no audio files. Only an explicitly approved instrumental reference goes to Google. MIDI estimates work best on a single clear voice. The agent cannot directly listen to a mix through this integration.
 - Crate is shared across projects on this Mac. Recordings, prompts, favorites, preference notes and optional Google interaction IDs stay in the app support directory. Hiding a record retains its audio. A portable project includes the audio it uses. It excludes the rest of the library, API credentials and Google edit history.
 - Agent-directed Crate generation shares up to 12 saved preference summaries with your selected coding agent. Review the final text before sharing it with Google.
 - Proposals are data. No generated scripts are executed. CLI sign-in is handled by the installed provider tools. Review imported projects before sending their contents to an agent.

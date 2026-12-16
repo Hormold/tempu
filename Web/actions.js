@@ -507,9 +507,13 @@ function chat() {
   const ideas =
     focus === null
       ? [
-          'Recreate a song by title',
+          song.tracks.length
+            ? 'Recreate a song by title'
+            : 'Start from Heat Mirage',
           'Generate a record to sample',
-          'Break down this arrangement',
+          song.tracks.length
+            ? 'Break down this arrangement'
+            : 'Build a bass-led groove',
         ]
       : [
           'Warm up the selection',
@@ -532,7 +536,13 @@ function chat() {
     ideas.forEach((v, i) =>
       on('idea' + i, () => {
         $('prompt').value =
-          v === 'Recreate a song by title' ? 'Recreate [song] by [artist]' : v;
+          v === 'Start from Heat Mirage'
+            ? leadExample
+            : v === 'Build a bass-led groove'
+              ? grooveExample
+              : v === 'Recreate a song by title'
+                ? 'Recreate [song] by [artist]'
+                : v;
         if (v === 'Recreate a song by title')
           $('prompt').setSelectionRange(9, 15);
         $('prompt').focus();
@@ -624,10 +634,14 @@ async function send(crated = null) {
   if (locked()) return;
   let q = $('prompt').value.trim();
   if (!q) return;
-  if (!crated?.source && crateIntent(q)) return composeRecord(q, null, true);
+  const composing = !crated?.source && songBrief(q, focus, song);
+  if (!composing && !crated?.source && crateIntent(q))
+    return composeRecord(q, null, true);
   if (!status[provider]) return providers();
   let target = clone(focus),
-    input = productionPrompt(song, target, q, +head.toFixed(2)),
+    input = composing
+      ? ''
+      : productionPrompt(song, target, q, +head.toFixed(2)),
     reference = referenceRequest(q, target);
   waiting = true;
   song.chat.push({ me: true, text: q });
@@ -636,22 +650,25 @@ async function send(crated = null) {
   try {
     const context = crated?.source
       ? { samples: [crated.source], wantsCuts: true, bounds: crated.bounds }
-      : await productionContext(q, target);
-    input += '\n' + producerInstructions(context);
-    progress(
-      context.study
-        ? 'Arranging from the reference notes…'
-        : 'Building an editable preview…',
-    );
-    const raw = await bridge('agent', input, { provider });
-    let plan = JSON.parse(
-      raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1),
-    );
+      : await productionContext(q, target, composing);
+    let plan, next, prepared;
+    if (composing) {
+      ({ plan, next, prepared } = await produceSong(q, context));
+    } else {
+      input += '\n' + producerInstructions(context);
+      const direction = keptDirection(song.chat);
+      if (direction.length)
+        input +=
+          '\nEarlier briefs kept in this project, for context only. The latest request and current selection take priority. ' +
+          JSON.stringify(direction);
+      progress('Building an editable preview…');
+      plan = decodePlan(await bridge('agent', input, { provider }));
+      next = await realize(song, plan, target, q, context);
+    }
     if (context.warning) plan.message = context.warning + ' ' + plan.message;
     if (context.study) song.study = context.study;
-    let next = await realize(song, plan, target, q, context);
     if (plan.edits.length) {
-      let b = await prepare(next);
+      let b = prepared || (await prepare(next));
       song.chat.push({ me: false, text: plan.message });
       next.chat = clone(song.chat);
       let changed = next.tracks
@@ -691,7 +708,9 @@ async function send(crated = null) {
       text:
         'No changes applied. ' +
         (e.message || String(e)) +
-        ' Check the CLI sign-in or try a smaller edit.',
+        (composing
+          ? ' Your brief is still in the composer.'
+          : ' Check the CLI sign-in or try a smaller edit.'),
     });
     if (!$('prompt').value) $('prompt').value = q;
   } finally {
@@ -858,10 +877,13 @@ async function start() {
   status = await bridge('status');
   try {
     if (saved) await recover(saved);
-    else buffers = await prepare(song);
+    else {
+      if (window.songwriting) song = blank();
+      buffers = await prepare(song);
+    }
   } catch (e) {
     fail(e);
-    song = demo();
+    song = window.songwriting ? blank() : demo();
     buffers = await prepare(song);
   }
   setup();

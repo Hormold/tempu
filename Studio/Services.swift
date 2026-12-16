@@ -141,11 +141,7 @@ func loops() -> [String] {
   return list.compactMap { $0 as? String }.filter { $0.lowercased().hasSuffix(".caf") }.sorted()
 }
 func apple(_ path: String) throws -> Dict {
-  let url = library.appendingPathComponent(path).resolvingSymlinksInPath()
-  guard url.path.hasPrefix(library.path + "/"), url.pathExtension == "caf" else {
-    throw Issue("Unknown loop")
-  }
-  return try importAudio(url)
+  try importAudio(loopFile(path))
 }
 func split(_ key: String) throws -> [Dict] {
   let file = try asset(key)

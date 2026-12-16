@@ -475,8 +475,14 @@ test('agent flips cannot read outside a highlighted time range', async () => {
 test('preparing large sessions decodes one track at a time in mixer order', async () => {
   const vm = require('node:vm');
   const fs = require('node:fs');
-  const context = vm.createContext({ AudioContext: class {}, setInterval() {} });
-  vm.runInContext(fs.readFileSync(require.resolve('../Web/audio.js'), 'utf8'), context);
+  const context = vm.createContext({
+    AudioContext: class {},
+    setInterval() {},
+  });
+  vm.runInContext(
+    fs.readFileSync(require.resolve('../Web/audio.js'), 'utf8'),
+    context,
+  );
   let loading = 0;
   context.sound = async (track, bpm) => {
     assert.equal(++loading, 1);
@@ -487,5 +493,215 @@ test('preparing large sessions decodes one track at a time in mixer order', asyn
   };
   const tracks = Array.from({ length: 16 }, (_, i) => ({ name: 'Stem ' + i }));
   const buffers = await context.prepare({ tracks, bpm: 101 });
-  assert.deepEqual(Array.from(buffers), tracks.map((t) => t.name));
+  assert.deepEqual(
+    Array.from(buffers),
+    tracks.map((t) => t.name),
+  );
+});
+
+function producerFixture(extra = {}) {
+  const vm = require('node:vm');
+  const source = ['song', 'research', 'producer']
+    .map((name) =>
+      require('node:fs').readFileSync(
+        require.resolve('../Web/' + name + '.js'),
+        'utf8',
+      ),
+    )
+    .join('\n');
+  return vm.runInNewContext(
+    source +
+      '\n;({songBrief,samplePolicy,shortlist,arrangeProduction,expandRuns,measurePerformance,produceSong,leadExample,stageFader,keptDirection})',
+    { ...extra },
+  );
+}
+test('blank briefs, edits, Crate requests and sample opt-outs stay distinct', () => {
+  const p = producerFixture();
+  for (const q of [
+    p.leadExample,
+    'Something funky at 95 BPM',
+    'A full song with jazz guitar and two drops',
+  ])
+    assert.ok(p.songBrief(q, null, blank()));
+  for (const q of [
+    'How does Heat Mirage work?',
+    'Generate a soul record to sample',
+    'Use Lyria for a new song',
+    'Just a bass riff at 90 BPM',
+  ])
+    assert.ok(!p.songBrief(q, null, blank()));
+  assert.equal(p.songBrief(p.leadExample, null, demo()), false);
+  assert.equal(p.songBrief(p.leadExample, 0, blank()), false);
+  assert.equal(p.samplePolicy('Make a song without samples'), 'none');
+  assert.equal(
+    p.samplePolicy('Make a song with my references only'),
+    'references',
+  );
+});
+test('catalog uses distinct families and prioritizes requested instruments', () => {
+  const p = producerFixture();
+  const pool = Array.from(
+    { length: 200 },
+    (_, i) => 'Music/Keys ' + i + '.caf',
+  );
+  const bank = p.shortlist(
+    [...pool, 'Tom Misch/Listen Up Picked Guitar 01.caf', 'Kit/Dry Kick.caf'],
+    p.leadExample,
+  );
+  assert.equal(bank.length, 3);
+  assert.match(bank[0], /Picked Guitar/);
+});
+test('repeat a phrase only inside its bars, preserving offsets and reverse direction', () => {
+  const p = producerFixture();
+  const layer = {
+    runs: [
+      [2, 3],
+      [6, 6, 0.5],
+    ],
+    chops: [
+      [0, 1, 1, 12, true],
+      [2, 3, 1],
+    ],
+  };
+  const clips = p.expandRuns(layer, 6, 4, { period: 8 });
+  assert.deepEqual(
+    Array.from(clips, (c) => c[0]),
+    [4, 6, 8, 10, 20, 22],
+  );
+  assert.equal(clips[0][2], 5);
+  assert.equal(clips[0][7], true);
+  assert.equal(clips[5][3], 0.5);
+  assert.throws(() =>
+    p.expandRuns({ ...layer, runs: [[1, 7]] }, 6, 4, { period: 8 }),
+  );
+  assert.throws(() =>
+    p.expandRuns({ ...layer, chops: [[0, -1, 1]] }, 6, 4, { period: 8 }),
+  );
+});
+test('an editable full song combines selected audio and notes without mutating the blank session', async () => {
+  const p = producerFixture();
+  const s = blank(),
+    context = {
+      samples: [
+        {
+          name: 'Saved riff',
+          period: 8,
+          asset: 'A'.repeat(36),
+          analysis: { seconds: 4.7 },
+        },
+      ],
+    };
+  const plan = {
+    message: 'Test',
+    edits: [
+      { track: 'song', bpm: 102, bars: 72, title: 'Example' },
+      {
+        track: 'new',
+        name: 'Lead',
+        sample: 0,
+        runs: [
+          [1, 8],
+          [64, 72],
+        ],
+      },
+      {
+        track: 'new',
+        name: 'Sub',
+        voice: 'bass',
+        notes: [[0, 38, 0.75, 0.72]],
+        period: 4,
+        runs: [[3, 16]],
+      },
+    ],
+  };
+  const result = await p.arrangeProduction(s, plan, context);
+  assert.equal(s.tracks.length, 0);
+  assert.equal(result.tracks[0].sourceName, 'Saved riff');
+  assert.equal(result.tracks[1].notes[0][1], 38);
+  assert.equal(result.tracks[0].clips[1][0], 252);
+  plan.edits[1].sample = 1;
+  await assert.rejects(p.arrangeProduction(s, plan, context), /Unknown sample/);
+  plan.edits[1].sample = 0;
+  plan.edits[2].period = 0;
+  await assert.rejects(
+    p.arrangeProduction(s, plan, context),
+    /Invalid instrument/,
+  );
+});
+test('preview inspects both channels, silent bars and invalid renders', () => {
+  const p = producerFixture();
+  const mix = {
+    length: 4,
+    getChannelData: (i) => (i ? [0.5, 0, 0, -0.8] : [0, 0, 0, 0]),
+  };
+  const stats = p.measurePerformance(mix, 4);
+  assert.equal(stats.peak, 0.8);
+  assert.equal(stats.longest, 2);
+  assert.throws(
+    () =>
+      p.measurePerformance({ ...mix, getChannelData: () => [0, 0, 0, 0] }, 4),
+    /silent/,
+  );
+});
+test('retains only accepted direction across long sessions', () => {
+  const p = producerFixture();
+  const chat = [
+    { me: true, text: 'Keep the picked guitar' },
+    { me: false, text: 'Take kept.' },
+    { me: true, text: 'Add a choir' },
+    { me: false, text: 'Edit discarded.' },
+  ];
+  for (let i = 0; i < 8; i++)
+    chat.push(
+      { me: true, text: 'variation ' + i },
+      { me: false, text: 'Take kept.' },
+    );
+  const requests = Array.from(p.keptDirection(chat));
+  assert.equal(requests.length, 6);
+  assert.equal(requests[0], 'Keep the picked guitar');
+  assert.ok(!requests.includes('Add a choir'));
+  assert.equal(requests.at(-1), 'variation 7');
+});
+test('initial levels protect silence and rein in louder sources', () => {
+  const p = producerFixture();
+  const run = (v, gain = 0.4) =>
+    p.stageFader(
+      { gain, voice: 'audio' },
+      {
+        length: 80,
+        sampleRate: 1000,
+        getChannelData: () => new Float32Array(80).fill(v),
+      },
+    );
+  assert.equal(run(0), 0.4);
+  assert.equal(run(0.1, 0), 0);
+  assert.ok(run(0.02) > 0.4 && run(0.02) <= 1.45);
+  assert.ok(run(0.6) < 0.4);
+});
+
+test('out-of-range numeric controls fit the mixer, invalid data still fails', async () => {
+  const p = producerFixture();
+  const plan = {
+    message: 'Test',
+    edits: [
+      { track: 'song', bpm: 106, bars: 8 },
+      {
+        track: 'new',
+        name: 'Shaker',
+        voice: 'hat',
+        period: 4,
+        notes: [[0, 54, 0.125, 0.7]],
+        runs: [[1, 8]],
+        highpass: 6500,
+      },
+    ],
+  };
+  const copy = await p.arrangeProduction(blank(), plan, { samples: [] });
+  assert.equal(copy.tracks[0].highpass, 4000);
+  assert.match(plan.message, /Adjusted highpass/);
+  plan.edits[1].highpass = 'unsafe';
+  await assert.rejects(
+    p.arrangeProduction(blank(), plan, { samples: [] }),
+    /numeric highpass/,
+  );
 });
