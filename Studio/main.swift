@@ -339,7 +339,7 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
     }
     let dest = target
     let worker: DispatchQueue =
-      ["agent", "research", "split", "loops"].contains(op) ? .global(qos: .userInitiated) : queue
+      ["agent", "research", "split", "loops", "listenMix"].contains(op) ? .global(qos: .userInitiated) : queue
     worker.async {
       do {
         let result: Any
@@ -400,9 +400,11 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
           _ = try run(
             cli, value == "codex" ? ["login", "status"] : ["auth", "status"], timeout: 12)
           result = true
+        case "listenMix": result = try listenToMix(value)
         case "status":
           result = [
             "codex": binary("codex") != nil, "claude": binary("claude") != nil,
+            "listener": listenerPython() != nil,
             "split": fm.isExecutableFile(atPath: appData.path + "/venv/bin/python"),
           ]
         case "research": result = try agent(d["provider"] as? String ?? "", value, research: true)

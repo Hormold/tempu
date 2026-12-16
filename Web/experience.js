@@ -311,7 +311,7 @@ function settingsView(page = 'general') {
       btn('walk', 'Welcome tour', 'outline') +
       btn('keysHelp', 'Keyboard shortcuts'),
     agents:
-      '<div id="agentsPanel"></div><p>Chat sends your score, recent messages and audio measurements to the selected agent. Artist requests may use web search. Your recordings stay local unless you approve an instrumental reference for Google.</p>',
+      '<div id="agentsPanel"></div><p>Chat sends your score, recent messages, listening notes and audio measurements to the selected agent. Artist requests may use web search. Your recordings stay local unless you approve an instrumental reference for Google.</p>',
     sound:
       '<div class="prefRow"><div><strong>Music generation</strong><small>Local synth and optional Google Lyria 4</small></div>' +
       btn('musicSetup', 'Configure…', 'outline') +
