@@ -88,9 +88,13 @@ The optional helper expects the [HTDemucs checkpoint](https://huggingface.co/ade
 
 ### Your projects and your data
 
-- **Save As** writes a self-contained `.relay` file with score, chat and embedded audio. Save a copy before switching projects. Autosave holds the most recent committed session in `~/Library/Application Support/Relay Studio`. Imported audio stays there for reuse, including audio from older sessions. Project files can be large.
+- **Save As** writes a self-contained `.relay` file with score, chat and embedded audio. Save a copy before switching projects. Autosave holds the most recent session, including both versions of a pending preview, in `~/Library/Application Support/Relay Studio`. Imported audio stays there for reuse, including audio from older sessions. Project files can be large.
 - Chat sends your request, score, layer names, playhead, recent conversation and local audio measurements to the chosen CLI. Measurements include approximate pitch, transients and energy. The app does not attach audio files. MIDI estimates work best on a single clear voice. The agent cannot directly listen to a mix through this integration.
 - Proposals are data. No generated scripts are executed. CLI sign-in is handled by the installed provider tools. Review imported projects before sending their contents to an agent.
+
+## Practice and offline rendering
+
+Start a separate practice session with `"build/Relay Studio.app/Contents/MacOS/Relay Studio" --practice`. It uses its own autosave. Render a portable project without touching your session with `"build/Relay Studio.app/Contents/MacOS/Relay Studio" --render input.relay mix.wav`. The destination must be a new file.
 
 ## Development
 

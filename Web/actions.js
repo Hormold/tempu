@@ -62,7 +62,42 @@ function locked() {
   return false;
 }
 function persist() {
-  return bridge('autosave', JSON.stringify(song));
+  return bridge('autosave', snapshot());
+}
+function snapshot() {
+  if (!pending) return JSON.stringify(song);
+  // Never serialize AudioBuffers or include local recovery state in exported projects.
+  const { a, b, ...take } = pending;
+  return JSON.stringify({ recovery: 1, take });
+}
+async function recover(saved) {
+  const data = JSON.parse(saved);
+  if (data.recovery !== 1) {
+    song = valid(data);
+    buffers = await prepare(song);
+    return;
+  }
+  const take = data.take;
+  const old = valid(take.old);
+  const a = await prepare(old);
+  try {
+    const next = valid(take.next),
+      b = await prepare(next);
+    pending = { ...take, a, b };
+    song = take.new ? next : old;
+    buffers = take.new ? b : a;
+    focus = take.new ? take.nextFocus : take.oldFocus;
+    const item = targets(focus)[0];
+    idx = item?.track ?? 0;
+    ci = item?.clip ?? 0;
+    head = clamp(take.start || 0, 0, song.bars * 4);
+  } catch (e) {
+    pending = null;
+    focus = null;
+    song = old;
+    buffers = a;
+    fail(e);
+  }
 }
 async function commit(next, previous = song, remember = true) {
   if (locked()) return false;
@@ -555,6 +590,11 @@ function audition(useNew, listen = false) {
   idx = clamp(idx, 0, Math.max(0, song.tracks.length - 1));
   focus = useNew ? pending.nextFocus : pending.oldFocus;
   anchor = null;
+  const first = targets(focus)[0];
+  if (first) {
+    idx = first.track;
+    ci = first.clip ?? 0;
+  }
   if (pending.reference) {
     head = 0;
     cycle = false;
@@ -564,6 +604,7 @@ function audition(useNew, listen = false) {
   head = Math.min(head, song.bars * 4);
   paint();
   if (resume || listen) play();
+  if (listen) persist().catch(fail);
 }
 async function finish(keep) {
   let p = pending;
@@ -658,7 +699,7 @@ async function send() {
   } finally {
     waiting = false;
     chat();
-    if (!pending) await persist();
+    await persist();
   }
 }
 async function refreshAuth() {
@@ -840,8 +881,8 @@ async function start() {
   let saved = await bridge('restore');
   status = await bridge('status');
   try {
-    if (saved) song = valid(JSON.parse(saved));
-    buffers = await prepare(song);
+    if (saved) await recover(saved);
+    else buffers = await prepare(song);
   } catch (e) {
     fail(e);
     song = demo();
@@ -908,6 +949,32 @@ async function testApp() {
   check(track().mute);
   await historyStep(false);
   check(!track().mute);
+  const take = clone(song);
+  take.tracks[0].gain = 0.31;
+  pending = {
+    old: song,
+    next: take,
+    a: buffers,
+    b: buffers,
+    oldFocus: null,
+    nextFocus: [{ track: 0, clip: null }],
+    new: true,
+    start: 4,
+    summary: 'Preview',
+  };
+  await recover(snapshot());
+  check(
+    pending &&
+      song.tracks[0].gain === 0.31 &&
+      head === 4 &&
+      focus[0].track === 0,
+    'Preview recovery',
+  );
+  audition(false);
+  check(track().gain === 0.52, 'Recovery lost original');
+  pending = null;
+  head = 0;
+  paint();
   const muteTest = clone(song);
   muteTest.tracks.forEach((t) => (t.mute = true));
   const silent = await render(muteTest, buffers);

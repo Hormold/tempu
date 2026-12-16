@@ -4,7 +4,8 @@ import WebKit
 
 let rendering = CommandLine.arguments.count == 4 && CommandLine.arguments[1] == "--render"
 let testing = CommandLine.arguments.contains("--check") || rendering
-let autosave = support.appendingPathComponent("Session.json")
+let practice = CommandLine.arguments.contains("--practice")
+let autosave = support.appendingPathComponent(practice ? "Practice.json" : "Session.json")
 let queue = DispatchQueue(label: "Studio.Files")
 final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply,
   WKNavigationDelegate
@@ -78,14 +79,14 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
       contentRect: NSRect(origin: .zero, size: size),
       styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false
     )
-    window.title = "Relay Studio"
+    window.title = practice ? "Relay Studio · Practice" : "Relay Studio"
     window.titlebarAppearsTransparent = true
     window.isReleasedWhenClosed = false
     window.backgroundColor = NSColor(srgbRed: 0.055, green: 0.059, blue: 0.071, alpha: 1)
     window.contentView = web
     window.minSize = NSSize(width: 980, height: 630)
     window.center()
-    if !testing { window.setFrameAutosaveName("RelayStudioMain") }
+    if !testing && !practice { window.setFrameAutosaveName("RelayStudioMain") }
     if !rendering {
       window.makeKeyAndOrderFront(nil)
       NSApp.activate(ignoringOtherApps: true)
@@ -257,7 +258,7 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
     }
   }
 }
-if testing {
+if testing || practice {
   UserDefaults.standard.setVolatileDomain(
     ["ApplePersistenceIgnoreState": true, "NSQuitAlwaysKeepsWindows": false],
     forName: UserDefaults.argumentDomain)
