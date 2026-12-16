@@ -195,6 +195,8 @@ function replace(s) {
   zoom = defaultZoom(s);
   browseTimeline = false;
   $('board').scrollLeft = 0;
+  signInNeeded = '';
+  activitySession = crypto.randomUUID();
   return commit(s);
 }
 function fresh() {
@@ -497,6 +499,7 @@ function layerMenu() {
       : '',
   );
 }
+let signInNeeded = '';
 function chat() {
   let el = $('conversation');
   const ideas =
@@ -522,7 +525,7 @@ function chat() {
             '<div class="message ' +
             (m.me ? 'mine' : '') +
             '">' +
-            esc(m.text) +
+            esc(displayedReply(m)) +
             '</div>',
         )
         .join('')
@@ -548,6 +551,13 @@ function chat() {
       '<p class="progress" role="status">Building a preview with ' +
       (provider === 'local' ? 'Local AI' : provider === 'codex' ? 'Codex' : 'Claude') +
       '…</p>';
+  if (signInNeeded && !waiting && signInNeeded === provider) {
+    el.insertAdjacentHTML('beforeend',btn('chatLogin','Sign in to '+agentNames[provider]+'…','outline'));
+    on('chatLogin',async () => {
+      if (!await bridge('login',provider)) return toast('Open Settings → Agents to sign in.');
+      toast('Finish sign-in in Terminal, then resend your request.');
+    });
+  }
   el.scrollTop = el.scrollHeight;
   renderScope();
   $('refs').textContent =
@@ -565,16 +575,7 @@ function chat() {
       )
     : '';
   if (song.study) on('openStudy', () => showStudy(song.study));
-  $('provider').innerHTML =
-    '<span style="color:' +
-    (status[provider + 'Auth'] ? '#7bdead' : '#ffb987') +
-    '">●</span>' +
-    (provider === 'local'
-      ? 'Local AI · Qwen3'
-      : provider === 'codex'
-        ? 'Codex · Astra'
-        : 'Claude Code') +
-    icon('down', 12);
+  renderModel();
   $('send').disabled = waiting || !!pending;
   $('listen').disabled = listeningPass ? stopListening : $('send').disabled;
   $('proposal').innerHTML = pending
@@ -650,6 +651,7 @@ async function send(crated = null) {
   if (!composing && !crated?.source && crateIntent(q))
     return composeRecord(q, null, true);
   if (!status[provider]) return providers();
+  signInNeeded = '';
   let target = clone(focus),
     input = composing
       ? ''
@@ -710,26 +712,33 @@ async function send(crated = null) {
         !song.tracks.length &&
         !context.samples.length &&
         !reference;
-      if (emptyLocal) {
+      const rhythm = provider === 'local' && localPercussion(q, song, target, context);
+      if (rhythm) input = rhythm.prompt;
+      else if (emptyLocal) {
         const period = localPatternBeats(q);
         input = `You are a music producer. The session is empty. For questions return {"message":"answer","edits":[]}. For new instruments return JSON like {"message":"...","edits":[{"track":"new","name":"...","voice":"bass","period":${period || 8},"notes":[[0,40,0.75,0.85],[${(period || 8) - 1},43,0.5,0.7]]}]}. Write original notes. Each track must use "new". Available voices: ${voices.join(', ')}. Period is in beats, 4 beats per bar. Each note is [start beat from 0 strictly less than period, integer MIDI pitch 0..127, duration in beats, velocity 0.1..1.0]. Use at most 16 notes per pattern. ${tasteContext()} Request: ${q}. ${period ? "Write across the full " + period + " beats. Set period to " + period + "." : ""}`;
       }
       for (let attempt = 0; ; attempt++) {
-        plan = decodePlan(await bridge('agent', input, { provider }));
+        const raw = await bridge('agent', input, { provider, kind: attempt ? 'Plan correction' : 'Studio chat' });
         try {
+          plan = decodePlan(raw);
+          if (rhythm) plan = percussionPlan(rhythm,plan);
           next = await realize(song, plan, target, q, context);
           break;
         } catch (error) {
-          if (!emptyLocal || attempt) throw error;
+          if (provider !== 'local' || attempt || context.wantsCuts || context.bounds) throw error;
+          progress('Correcting the pattern with Qwen…');
           input +=
             '\nCorrect this invalid proposal: ' +
-            JSON.stringify(plan).slice(0, 5000) +
+            raw.slice(0, 5000) +
             '\nValidation error: ' +
             error.message +
-            '. Return the complete corrected JSON.';
+            '. Return the complete corrected JSON.' +
+            (rhythm ? '' : ' Each note must be [beat, integer MIDI pitch 0..127, duration in beats 0.01..128, velocity 0..1]. Set period in beats beyond the last note start.');
         }
       }
     }
+    if (provider !== 'local') status[provider+'Auth'] = true;
     if (context.warning) plan.message = context.warning + ' ' + plan.message;
     if (context.study) song.study = context.study;
     if (plan.edits.length) {
@@ -768,14 +777,17 @@ async function send(crated = null) {
       audition(true);
     } else song.chat.push({ me: false, text: plan.message });
   } catch (e) {
+    const reason = e.message || String(e);
+    if (reason.includes('needs a fresh sign-in')) {
+      signInNeeded = provider;
+      status[provider+'Auth'] = false;
+    }
+    const message = reason.includes('Check note timing, pitch and velocity')
+      ? 'The proposed notes fell outside the playable range. Try specifying a shorter pattern.'
+      : e instanceof SyntaxError ? 'The agent returned an unreadable plan. Try again.' : reason;
     song.chat.push({
-      me: false,
-      text:
-        'No changes applied. ' +
-        (e.message || String(e)) +
-        (composing
-          ? ' Your brief is still in the composer.'
-          : provider === 'local' ? ' Check Ollama in Settings → Agents.' : ' Check the CLI sign-in or try a smaller edit.'),
+      me:false,
+      text:'No changes applied. ' + message + (composing ? ' Your brief is still in the composer.' : ''),
     });
     if (!$('prompt').value) $('prompt').value = q;
   } finally {
@@ -846,12 +858,13 @@ function setup() {
   on('clearFocus', clearSelection);
   on('clear', () =>
     menu('New conversation', [
-      ['Clear chat and keep song', () => edit((s) => (s.chat = []))],
+      ['Clear chat and keep song', () => edit((s) => { s.chat = []; signInNeeded = ''; activitySession = crypto.randomUUID(); })],
     ]),
   );
   on('listen', listenPanel);
   on('send', () => send());
-  on('provider', providers);
+  on('provider', modelPicker);
+  on('activity', activityView);
   on('close', () => $('modal').close());
   $('prompt').onkeydown = (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
@@ -902,6 +915,7 @@ async function start() {
   }
   let saved = await bridge('restore');
   status = await bridge('status');
+  await loadModels();
   await reloadTaste();
   try {
     if (saved) await recover(saved);
@@ -926,13 +940,36 @@ async function start() {
   if (window.checking) await refreshAuth();
   else refreshAuth().then(repaintAgents);
   if (window.checking) await testApp();
-  else if (!saved && !window.songwriting && !localStorage.welcomed)
+  else if (!saved && !window.reviewBuild && !window.songwriting && !localStorage.welcomed)
     welcome(true);
 }
 async function testApp() {
   const wait = () => new Promise((resolve) => setTimeout(resolve, 350));
   await wait();
+  if (window.localRhythm) {
+    provider = 'local';
+    const base = clone(song.tracks);
+    $('prompt').value = 'Make me a new layer for a hi hat at fast pace';
+    const response = send();
+    await wait();
+    const progressLine = $('conversation').querySelector('.progress');
+    check(progressLine, 'Missing active status');
+    if (matchMedia('(prefers-reduced-motion: no-preference) and (forced-colors: none)').matches)
+      check(getComputedStyle(progressLine).animationName === 'studioGlint', 'Missing status animation');
+    document.body.classList.add('calm');
+    check(getComputedStyle(progressLine).animationName === 'none', 'Reduce motion failed');
+    document.body.classList.remove('calm');
+    await response;
+    check(pending && song.tracks.at(-1).voice === 'hat' &&
+      song.tracks.at(-1).notes.length && JSON.stringify(song.tracks.slice(0,-1)) === JSON.stringify(base),
+      'Hi-hat preview failed: '+song.chat.at(-1)?.text);
+    check(!$('conversation').querySelector('.progress'), 'Status outlived request');
+    await finish(false);
+    check(JSON.stringify(song.tracks) === JSON.stringify(base),'Discard changed the original');
+    return bridge('finish','PASS live Qwen hi-hat, progress motion and discard');
+  }
   await bridge('shot', 'studio');
+  await testActivity(wait);
   const viewport = $('board');
   const lane = $('times').getBoundingClientRect();
   const pointer = lane.left + lane.width * 0.5;

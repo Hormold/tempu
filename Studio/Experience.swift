@@ -50,6 +50,8 @@ extension Host {
     command("Studio", "Dictate Prompt", "dictate", "D")
     command("Studio", "Dictation Settings…", "speechPreferences")
     command("Studio", "Focus Chat", "focus", "l")
+    command("Studio", "Sessions & Usage…", "activity", "u")
+    command("Studio", "Choose Model…", "chooseModel")
     command("Studio", "Manage Agents…", "agents")
     divider("Studio")
     command("Studio", "Create Recordings…", "create")

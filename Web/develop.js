@@ -182,7 +182,7 @@ async function developSong(base, bufs, brief, first, limit = 4) {
             goal +
             '\n' +
             JSON.stringify({ score: a, report, history }),
-          { provider },
+          { provider, kind: 'Development' },
         ),
       );
       nextStep();
@@ -229,7 +229,7 @@ async function developSong(base, bufs, brief, first, limit = 4) {
             goal +
             '\n' +
             JSON.stringify({ A: takes[0], B: takes[1] }),
-          { provider },
+          { provider, kind: 'Development' },
         ),
       );
       nextStep();

@@ -622,7 +622,7 @@ async function produceSong(q, context) {
         ? 'Repairing the arrangement…'
         : 'Writing the hook, contrasts and returns…',
     );
-    const raw = await bridge('agent', brief + feedback, { provider });
+    const raw = await bridge('agent', brief + feedback, { provider, kind: 'Composition' });
     try {
       const decoded = decodePlan(raw);
       if (compact)
@@ -741,4 +741,36 @@ async function balanceParts(s, bufs) {
     t.gain = stageFader(t, await offline.startRendering());
   }
   return valid(s);
+}
+
+// For a single new drum part, let Qwen choose accents and rests. Derive the
+// MIDI tuples from the grid so a beat index cannot escape the loop.
+function localPercussion(q, s, scope, context) {
+  if (scope !== null || context.study || context.wantsCuts || context.samples?.length ||
+      !/\b(add|make|create|write|build|give)\b/i.test(q) ||
+      !/\b(new|another|a|an|layer|track)\b/i.test(q) ||
+      /\b(and|with|plus|replace|edit|change|existing|sample|loop|only|bars?\s*\d|swing|triplets?|rolls?|open|bass|chords?|melody|song|beat|vocal|drums?|piano)\b|[+&]/i.test(q)) return null;
+  const parts = [
+    ['hat', /\b(?:hi[ -]?hats?|hats?)\b/i, 'Hi-hat', 42],
+    ['snare', /\bsnares?\b/i, 'Snare', 38],
+    ['kick', /\bkicks?\b/i, 'Kick', 36],
+  ].filter(([,pattern]) => pattern.test(q));
+  if (parts.length !== 1) return null;
+  const [voice,,name,pitch] = parts[0];
+  const period = localPatternBeats(q) || 4;
+  if (period > 16) return null;
+  const steps = period * 4;
+  const prompt = `Write a ${name} part for a ${s.bpm} BPM 4/4 track with ${s.tracks.map(t=>t.voice).join(', ')}. Request: ${JSON.stringify(q)}.
+Return ONLY {"steps":[...]} with exactly ${steps} numbers, one velocity per sixteenth note across ${period} beats. Use 0 for silence and integers 1 to 100 for hits. Shape the groove with lighter offbeats and stronger accents. For fast playing use most or all steps. No note tuples or other fields.`;
+  return {voice,name,pitch,steps,period,prompt};
+}
+function percussionPlan(spec, raw) {
+  const {voice,name,pitch,steps,period} = spec;
+  const values = raw?.steps;
+  check(Array.isArray(values) && values.length === steps &&
+    values.every(v=>Number.isInteger(v) && v >= 0 && v <= 100) &&
+    values.some(v=>v>0), 'Expected '+steps+' drum velocities from 0 to 100.');
+  const notes = values.flatMap((v,i)=>v ? [[i/4,pitch,voice==='hat'?0.12:0.24,v/100]] : []);
+  return {message:name+' · '+notes.length+' hits across '+period+' beats. Preview the new layer against the mix.',
+    edits:[{track:'new',name,voice,period,notes,gain:voice==='hat'?0.36:0.56}]};
 }

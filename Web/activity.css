@@ -1,0 +1,392 @@
+#provider {
+  min-width: 0;
+  max-width: 158px;
+  flex-shrink: 1;
+}
+#provider span,
+.modelList button {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#provider svg,
+.connection,
+.agentDot {
+  flex: none;
+}
+.connection,
+.agentDot,
+.bandLegend i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #edae82;
+}
+.connection.online,
+.agentDot.local {
+  background: #77d7af;
+}
+.agentDot.codex,
+.bandLegend .band0,
+.usageBand .band0 {
+  background: #b3a6f9;
+}
+.agentDot.claude,
+.bandLegend .band3,
+.usageBand .band3 {
+  background: #f3b788;
+}
+.bandLegend .band1,
+.usageBand .band1 {
+  background: #7ed7c5;
+}
+.bandLegend .band2,
+.usageBand .band2 {
+  background: #87b6f2;
+}
+.agentDot,
+.bandLegend i {
+  margin-right: 7px;
+}
+#activity {
+  padding-inline: 6px;
+}
+.modelPicker.pop {
+  width: 310px;
+  background: #212327;
+  padding: 9px;
+  max-height: calc(100vh - 112px);
+}
+.modelPicker .modelList {
+  max-height: 217px;
+  overflow: auto;
+}
+.modelPicker .modelList button,
+.modelPicker #usageShortcut {
+  justify-content: space-between;
+}
+.modelPicker .selectedModel {
+  color: #d5ceff;
+  background: #b6a6ff18;
+}
+.modelPicker .modelState,
+.modelPicker .effortRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #c1c4ce;
+  font-size: 12px;
+  padding: 10px;
+}
+.modelPicker .effortRow {
+  justify-content: space-between;
+  padding-block: 3px;
+}
+.modelPicker .effortRow label {
+  margin: 0;
+}
+.modelPicker select,
+.activityTools select {
+  background: #ffffff0d;
+  border: 1px solid #ffffff12;
+  padding: 5px 10px;
+  border-radius: 7px;
+  min-height: 29px;
+}
+.modelPicker kbd {
+  margin-left: auto;
+  color: #abafba;
+}
+.modelTabs,
+.segments {
+  display: flex;
+  background: #0003;
+  border-radius: 9px;
+  padding: 3px;
+}
+.modelPicker .modelTabs button,
+.segments button {
+  justify-content: center;
+  min-height: 27px;
+  padding: 4px 13px;
+  font-weight: 500;
+  color: #c1c4ce;
+}
+.modelTabs button.chosen,
+.segments button.chosen {
+  background: #ffffff18;
+  box-shadow: 0 1px 3px #0002;
+  color: white;
+}
+#modal.activityView {
+  width: min(1060px, 94vw);
+  height: min(740px, 91vh);
+  padding: 0;
+  background: #17181c;
+  border-radius: 19px;
+  overflow: hidden;
+}
+#modal.activityView > .row {
+  height: 61px;
+  padding: 0 23px;
+  margin: 0;
+}
+#modal.activityView #contents {
+  display: flex;
+  flex-direction: column;
+  max-height: none;
+  height: calc(100% - 61px);
+  overflow: hidden;
+}
+.activityTools,
+.activityFoot,
+.sessionTop,
+.bandLegend,
+.request {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.activityTools {
+  padding: 0 23px 18px;
+  border-bottom: 1px solid #ffffff12;
+}
+.activityTools input {
+  margin-left: auto;
+  min-width: 120px;
+  width: 240px;
+  height: 32px;
+  padding-inline: 12px;
+  border: 1px solid #ffffff0e;
+  background: #0003;
+  border-radius: 8px;
+}
+.activityTools select {
+  height: 32px;
+}
+#activityBody {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  font-variant-numeric: tabular-nums;
+}
+.activityFoot {
+  padding: 12px 22px;
+  border-top: 1px solid #ffffff12;
+  font-size: 12px;
+  color: #a7abb7;
+}
+.activityFoot label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #d7d9de;
+  margin-right: auto;
+}
+.activityFoot button {
+  font-size: 12px;
+}
+#exampleNote:not(:empty) {
+  background: #af9af714;
+  color: #d1c6ff;
+  padding: 9px 22px;
+  font-size: 12px;
+}
+.sessionGrid {
+  display: grid;
+  height: 100%;
+  grid-template-columns: minmax(230px, 29%) 1fr;
+}
+#sessionList,
+.sessionInfo,
+.usageSummary {
+  overflow: auto;
+}
+#sessionList {
+  background: #0002;
+  padding: 10px;
+  border-right: 1px solid #ffffff0e;
+}
+#sessionList button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  text-align: left;
+  justify-items: start;
+  padding: 14px;
+  gap: 6px;
+  margin-bottom: 3px;
+  border-radius: 11px;
+}
+#sessionList button.selected {
+  background: #b5a9ff1a;
+  box-shadow: inset 0 0 0 1px #bbacff20;
+}
+#sessionList button > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+#sessionList strong {
+  font-size: 14px;
+  font-weight: 560;
+}
+#sessionList small,
+.activityView small,
+.activityView p {
+  font-size: 12px;
+  color: #a7acb8;
+  line-height: 1.5;
+}
+#sessionList span {
+  color: #cbced6;
+  font-size: 12px;
+}
+.sessionInfo,
+.usageSummary {
+  padding: 24px 30px;
+}
+.sessionInfo h2,
+.noActivity h2 {
+  font-size: 21px;
+  margin: 0;
+  letter-spacing: -0.6px;
+  overflow-wrap: anywhere;
+}
+.sessionTop,
+.request {
+  justify-content: space-between;
+}
+.metrics {
+  display: flex;
+  margin: 21px 0;
+  gap: 12px;
+}
+.metrics > div {
+  flex: 1;
+  background: #ffffff06;
+  padding: 15px 17px;
+  border: 1px solid #ffffff0d;
+  border-radius: 12px;
+}
+.metrics strong {
+  display: block;
+  font-size: 22px;
+  margin: 5px 0 2px;
+  font-weight: 580;
+  letter-spacing: -0.6px;
+}
+.activityView h4 {
+  font-size: 14px;
+  font-weight: 560;
+  margin: 25px 0 10px;
+}
+.request,
+.byModel > div {
+  font-size: 13px;
+  padding: 13px 0;
+  border-top: 1px solid #ffffff0e;
+}
+.request > div {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.request > div:last-child {
+  text-align: right;
+  flex: none;
+}
+.usageSummary {
+  padding-top: 3px;
+}
+.usageBand {
+  display: flex;
+  gap: 2px;
+  height: 9px;
+  overflow: hidden;
+  border-radius: 7px;
+  background: #ffffff09;
+  margin: 16px 0;
+}
+.bandLegend {
+  font-size: 12px;
+  color: #adb1bc;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+.bandLegend b {
+  margin-left: 5px;
+  color: #e0e3ea;
+}
+.byModel > div {
+  display: grid;
+  grid-template-columns: 2.5fr repeat(4, 1fr);
+  text-align: right;
+}
+.byModel > div > *:first-child {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.noActivity {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  text-align: center;
+}
+.noActivity svg {
+  color: #baaaf3;
+  margin-bottom: 18px;
+}
+.noActivity p {
+  max-width: 364px;
+  margin: 12px auto 20px;
+  font-size: 14px;
+}
+#modal.activityView :focus-visible,
+.modelPicker :focus-visible {
+  outline: 2px solid #b5a7f2;
+  outline-offset: -2px;
+}
+@media (max-width: 1100px) {
+  .activityTools {
+    gap: 7px;
+  }
+  .activityFoot {
+    gap: 7px;
+  }
+  .sessionInfo {
+    padding: 19px;
+  }
+  .metrics > div {
+    padding: 11px;
+  }
+  .activityTools input {
+    max-width: 200px;
+  }
+}
+
+/* Keep the moving light within the glyphs, even for wrapped status lines. */
+#conversation .progress {
+  width: fit-content;
+  max-width: 100%;
+  color: #b9bdcb;
+}
+@keyframes studioGlint {
+  0% { background-position: 100% center; }
+  84%, 100% { background-position: 0% center; }
+}
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  body:not(.calm) #conversation .progress {
+    background-image: linear-gradient(105deg,
+      #aeb3c2 35%, #c5c8ee 43%, #f6f8ff 49%, #d7e9ff 53%, #aeb3c2 65%);
+    background-size: 300% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: studioGlint 2.65s ease-in-out infinite;
+  }
+}

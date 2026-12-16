@@ -4,7 +4,8 @@ import Foundation
 typealias Dict = [String: Any]
 let fm = FileManager.default
 let home = fm.homeDirectoryForCurrentUser
-let appData = home.appendingPathComponent("Library/Application Support/TEMPU")
+let reviewBuild = Bundle.main.bundleIdentifier == "ai.tempu.studio.review"
+let appData = home.appendingPathComponent(reviewBuild ? "Library/Application Support/TEMPU Review" : "Library/Application Support/TEMPU")
 let support = testing ? fm.temporaryDirectory.appendingPathComponent(UUID().uuidString) : appData
 let library = URL(fileURLWithPath: "/Library/Audio/Apple Loops/Apple")
 let temp = fm.temporaryDirectory
@@ -26,6 +27,26 @@ func binary(_ name: String) -> String? {
 struct Issue: LocalizedError {
   var errorDescription: String?
   init(_ s: String) { errorDescription = s }
+}
+// Provider output can contain session IDs and account details. Only return
+// known, actionable messages across the WebKit bridge.
+func agentFailure(_ name: String, _ output: String, _ diagnostic: String = "") -> Issue {
+  let text = (output + "\n" + diagnostic).lowercased()
+  let label = name == "claude" ? "Claude" : "Codex"
+  if ["failed to authenticate", "auth login", "not logged in", "login required", "please log in",
+      "token has expired", "authentication_error", "unauthorized", "invalid api key"].contains(where: text.contains) {
+    return Issue("\(label) needs a fresh sign-in. Sign in again, then resend your request.")
+  }
+  if ["rate limit","rate_limit","usage limit","quota","http 429","status 429"].contains(where:text.contains) {
+    return Issue("\(label) reached a usage limit. Try again later or choose another agent.")
+  }
+  if ["model_not_found","unknown model","invalid model","model is not available","do not have access"].contains(where:text.contains) {
+    return Issue("This model is unavailable. Choose another \(label) model in chat.")
+  }
+  if ["timed out","timeout","network","connection refused"].contains(where:text.contains) {
+    return Issue("Could not reach \(label). Check your connection and try again.")
+  }
+  return Issue("\(label) could not complete the request. Check your model and account in Settings → Agents.")
 }
 func run(_ path: String, _ args: [String], input: String = "", timeout: Double = 180) throws
   -> String
@@ -59,6 +80,10 @@ func run(_ path: String, _ args: [String], input: String = "", timeout: Double =
   let output = try String(contentsOf: dst, encoding: .utf8)
   if p.terminationStatus != 0 {
     let info = (try? String(contentsOf: log, encoding: .utf8)) ?? ""
+    let executable = URL(fileURLWithPath:path).lastPathComponent
+    if ["claude","codex"].contains(executable) {
+      throw agentFailure(executable,output,info)
+    }
     let reason = info.split(separator: "\n").last.map(String.init) ?? String(output.prefix(240))
     throw Issue(
       reason.isEmpty
@@ -66,49 +91,39 @@ func run(_ path: String, _ args: [String], input: String = "", timeout: Double =
   }
   return output
 }
-func agent(_ name: String, _ prompt: String, research: Bool = false) throws -> String {
+func agent(_ choice: AgentChoice, _ prompt: String, research: Bool, counters: inout Dict) throws -> String {
+  let name = choice.provider
   if name == "local" {
     guard !research else { throw Issue("Local AI has no web search.") }
-    return try LocalAI.reply(prompt)
+    return try LocalAI.reply(prompt, counters:&counters)
   }
-  guard ["claude", "codex"].contains(name), let path = binary(name) else {
-    throw Issue("Install this CLI and sign in in Terminal.")
-  }
-  var args =
-    name == "codex"
-    ? [
-      "exec", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--skip-git-repo-check",
-      "--sandbox", "read-only", "--disable", "shell_tool", "--disable", "multi_agent", "-c",
-      "web_search=\"disabled\"", "-m", "gpt-6.3-astra", "-",
-    ]
-    : [
-      "-p", "--tools", "", "--strict-mcp-config", "--mcp-config", "{\"mcpServers\":{}}",
-      "--no-session-persistence", "--disable-slash-commands",
-    ]
-  if research {
-    if name == "codex" {
-      args = args.map { $0 == "web_search=\"disabled\"" ? "web_search=\"live\"" : $0 }
-      args.insert("--json", at: 1)
-    } else {
-      args[2] = "WebSearch"
-      args += ["--allowedTools", "WebSearch", "--output-format", "stream-json", "--verbose"]
-    }
-  }
-  let reply = try run(path, args, input: prompt, timeout: research ? 240 : 180)
-  if !research { return reply }
+  guard let path = binary(name) else { throw Issue("Install this CLI and sign in in Terminal.") }
+  let reply = try run(path, choice.arguments(research: research), input: prompt, timeout: research ? 240 : 180)
+  return try parseAgent(name, reply, research:research, counters:&counters)
+}
+func parseAgent(_ name:String,_ reply:String,research:Bool,counters:inout Dict) throws -> String {
   if name == "codex" {
     let events = reply.split(whereSeparator: { $0.isNewline }).compactMap {
       try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? Dict
     }
+    for event in events where event["type"] as? String == "turn.completed" {
+      for (k,v) in agentCounters(name,event) { counters[k] = (counters[k] as? Int ?? 0) + (v as? Int ?? 0) }
+    }
     let items = events.compactMap { $0["item"] as? Dict }
-    guard items.contains(where: { $0["type"] as? String == "web_search" }),
+    guard !research || items.contains(where: { $0["type"] as? String == "web_search" }),
       let message = items.last(where: { $0["type"] as? String == "agent_message" })?["text"]
         as? String
-    else { throw Issue("No web search confirmed.") }
+    else { throw Issue(research ? "No web search confirmed." : "Codex returned no final message.") }
     return message
   }
-  let events = reply.split(whereSeparator: { $0.isNewline }).compactMap {
+  let single = try? JSONSerialization.jsonObject(with: Data(reply.utf8)) as? Dict
+  let events = single.map { [$0] } ?? reply.split(whereSeparator: { $0.isNewline }).compactMap {
     try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? Dict
+  }
+  if let event = events.last(where: { $0["type"] as? String == "result" }) {
+    counters = agentCounters(name,event)
+    guard event["is_error"] as? Bool != true else { throw agentFailure(name,event["result"] as? String ?? "") }
+    if !research, let message = event["result"] as? String { return message }
   }
   let messages = events.compactMap { $0["message"] as? Dict }.flatMap {
     $0["content"] as? [Dict] ?? []

@@ -163,7 +163,11 @@ You can copy the built app to Applications. This is an ad-hoc signed source buil
 
 **Local AI** runs on your Mac without an AI subscription, API key or per-song fee. Install and open [Ollama](https://ollama.com/download/mac), run `ollama pull qwen3:8b` in Terminal (about 5 GB), then choose Settings → Agents → Refresh status → Local AI. Allow memory for the model and your audio session. After setup, try “Write a four-bar bass line in E minor” and audition the proposed edit. Local chat uses the model on 127.0.0.1:11434, skips web research and never falls back to a cloud agent. Optional Google generation is separate and may cost money. Model quality and speed vary.
 
-For cloud chat, install [Codex CLI](https://developers.openai.com/codex/cli/) or [Claude Code](https://code.claude.com/docs/en/quickstart). Click the agent name under the composer to check sign-in or start a login in Terminal. You can also run `codex login` or `claude auth login`. The Codex route requests GPT-6.3 Astra and requires access to that model. Claude uses its CLI default. Your provider’s usage limits and billing apply.
+For cloud chat, install [Codex CLI](https://developers.openai.com/codex/cli/) or [Claude Code](https://code.claude.com/docs/en/quickstart). Click the model below chat to switch agents, choose a model or set reasoning effort where supported. TEMPU remembers your choices on this Mac without editing your CLI configuration. Codex starts with GPT-6.3 Astra and lists models from its local catalog. Claude starts with its CLI default. You can enter a custom cloud model ID if your plan supports it. **Manage agents** opens sign-in settings. Your provider’s usage limits and billing apply.
+
+**Studio → Sessions & Usage (⌘U)** shows agent requests made in TEMPU from this version onward. Opening a project, clearing chat or restarting starts a new session. Filter by project, model, provider or time, inspect requests and reuse the last model. Input totals include cache reads and writes. Missing counters are excluded. Claude’s API equivalent is an estimate, not a subscription bill.
+
+The activity log stores up to 5,000 request summaries locally, including project names, model choices, timing, success and usage. It contains no prompts, replies or audio. Pause logging or clear the log in Sessions & Usage. Project chat and provider history are separate.
 
 ## From a loop to a song
 

@@ -23,7 +23,7 @@ enum LocalAI {
     return true
   }
 
-  static func reply(_ prompt: String) throws -> String {
+  static func reply(_ prompt: String, counters: inout Dict) throws -> String {
     guard ready() else { throw Issue("Open Ollama, install qwen3:8b and refresh Agents.") }
     let response = try request("chat", [
       "model": model, "stream": false, "think": false, "format": "json",
@@ -33,6 +33,7 @@ enum LocalAI {
         ["role": "user", "content": prompt]
       ]
     ], seconds: 300)
+    counters = agentCounters("local",response)
     guard response["done"] as? Bool == true, response["done_reason"] as? String != "length",
       let message = response["message"] as? Dict, let content = message["content"] as? String,
       (try? JSONSerialization.jsonObject(with: Data(content.utf8))) is Dict
