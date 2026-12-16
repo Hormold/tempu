@@ -42,7 +42,7 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
       [
         ("New Session", "newSession:", "n"), ("Open…", "openProject:", "o"),
         ("Save As…", "saveProject:", "s"), ("Import Audio…", "importFile:", "i"),
-        ("Export Mix…", "bounce:", "e"), ("Close", "performClose:", "w"),
+        ("Export…", "bounce:", "e"), ("Close", "performClose:", "w"),
       ])
     section(
       "Edit",
@@ -58,7 +58,15 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
         ("Toggle Chat", "toggleChat:", "j"), ("Minimize", "performMiniaturize:", "m"),
         ("Full Screen", "toggleFullScreen:", "f"),
       ])
+    studioMenus(menu)
     NSApp.mainMenu = menu
+    if testing {
+      let labels = menu.items.compactMap { $0.submenu?.title }
+      precondition(
+        labels == ["Relay Studio", "File", "Edit", "View", "Track", "Playback", "Studio", "Help"],
+        "Unexpected menus: " + labels.joined(separator: ", "))
+      precondition(menu.items.first?.submenu?.item(withTitle: "Settings…")?.keyEquivalent == ",")
+    }
     let config = WKWebViewConfiguration()
     config.mediaTypesRequiringUserActionForPlayback = []
     config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "relay")
@@ -68,7 +76,8 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
     }
     if songwriting {
       config.userContentController.addUserScript(
-        WKUserScript(source: "window.songwriting=true", injectionTime: .atDocumentStart,
+        WKUserScript(
+          source: "window.songwriting=true", injectionTime: .atDocumentStart,
           forMainFrameOnly: true))
     }
     if testing {
@@ -92,7 +101,9 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
       contentRect: NSRect(origin: .zero, size: size),
       styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false
     )
-    window.title = songwriting ? "Relay Studio · Songwriting" : practice ? "Relay Studio · Practice" : "Relay Studio"
+    window.title =
+      songwriting
+      ? "Relay Studio · Songwriting" : practice ? "Relay Studio · Practice" : "Relay Studio"
     window.titlebarAppearsTransparent = true
     window.isReleasedWhenClosed = false
     window.backgroundColor = NSColor(srgbRed: 0.055, green: 0.059, blue: 0.071, alpha: 1)
@@ -118,7 +129,9 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
       action.request.url?.isFileURL == true && action.request.url?.lastPathComponent == "index.html"
         && action.targetFrame?.isMainFrame == true ? .allow : .cancel)
   }
-  func js(_ code: String) { web.evaluateJavaScript(code) }
+  func js(_ code: String) {
+    web.evaluateJavaScript("if(!document.querySelector('dialog[open]')){" + code + "}")
+  }
   func routeEdit(_ command: String) {
     web.evaluateJavaScript(
       "document.activeElement.matches('input,textarea') || document.querySelector('dialog').open || Boolean(window.getSelection()?.toString())"
@@ -181,6 +194,14 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
         previous: d["previous"] as? String, reply: reply)
       return
     }
+    if op == "version" {
+      reply(appVersion, nil)
+      return
+    }
+    if op == "release" {
+      checkRelease(reply)
+      return
+    }
     if op == "login" {
       guard ["codex", "claude"].contains(value),
         let url = Bundle.main.url(
@@ -191,6 +212,15 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
         return
       }
       reply(NSWorkspace.shared.open(url), nil)
+      return
+    }
+    if op == "previous" {
+      queue.async {
+        let prior = support.appendingPathComponent(
+          autosave.deletingPathExtension().lastPathComponent + "Previous.json")
+        let content = (try? String(contentsOf: prior, encoding: .utf8)) ?? ""
+        DispatchQueue.main.async { reply(content, nil) }
+      }
       return
     }
     if op == "citation" {
@@ -282,7 +312,10 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
     }
     if testing && op == "shot" {
       let name =
-        ["crate", "editor", "export", "sound", "sampler"].contains(value) ? value : "studio"
+        [
+          "crate", "editor", "export", "sound", "sampler", "welcome", "settings", "project",
+          "mixer", "create",
+        ].contains(value) ? value : "studio"
       web.takeSnapshot(with: nil) { img, err in
         if let data = img?.tiffRepresentation,
           let png = NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])
@@ -351,7 +384,15 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
         case "restore":
           result = testing ? "" : (try? String(contentsOf: autosave, encoding: .utf8)) ?? ""
         case "autosave":
-          if !testing { try value.write(to: autosave, atomically: true, encoding: .utf8) }
+          if !testing {
+            if let previous = d["previous"] as? String {
+              try previous.write(
+                to: support.appendingPathComponent(
+                  autosave.deletingPathExtension().lastPathComponent + "Previous.json"),
+                atomically: true, encoding: .utf8)
+            }
+            try value.write(to: autosave, atomically: true, encoding: .utf8)
+          }
           result = true
         case "auth":
           let cli = binary(value)
@@ -369,7 +410,9 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
         case "instrument": result = try instrument(d)
         case "loops": result = loops()
         case "loopInfo":
-          guard let paths = d["paths"] as? [String], paths.count <= 96 else { throw Issue("Check the loop shortlist.") }
+          guard let paths = d["paths"] as? [String], paths.count <= 96 else {
+            throw Issue("Check the loop shortlist.")
+          }
           result = paths.map(loopInfo)
         case "arrangedLoop": result = try arrangedLoop(value, bpm: d["bpm"] as? Double ?? 0)
         case "loop": result = try apple(value)

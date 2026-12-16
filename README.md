@@ -8,6 +8,15 @@ Built by [Ethan](https://x.com/ethanplusai) · [MIT](LICENSE) · macOS · Local 
 
 ## Try it in a minute
 
+On first launch, the walkthrough introduces Studio chat and checks the agents on your Mac. Press **⌘,** for Settings at any time. Use **Agents** to check your connection, and **Updates** to check [GitHub Releases](https://github.com/ethanplusai/relay-studio/releases) manually. Updates never install automatically.
+
+<details><summary>First launch and agent setup</summary>
+
+![Welcome to Relay Studio](docs/welcome.png)
+![Agent settings](docs/settings.png)
+
+</details>
+
 1. Press **Space** to hear *Violet Hour*, an original 102 BPM session. The drums enter in stages. Listen for the answer in bar nine.
 2. Click **Sub glide**. Its name appears above the composer. Type *“Leave holes before the kick, soften the top end and add a pickup into bar nine.”*
 3. Press play. Switch between **Hear original** and **Hear edit**. Keep the take or discard it. You can undo a kept take.
@@ -17,7 +26,7 @@ The agent proposes edits to the score. The app checks the layer boundary and ren
 
 ## Write a song in chat
 
-Choose **New session → Blank session**. Type a brief or click **Start from Heat Mirage** to fill in a prompt you can change. For example,
+Press **⌘N** or choose **New blank session** from the project title. Type a brief or click **Start from Heat Mirage** to fill in a prompt you can change. For example,
 
 > Make a full song like Heat Mirage. Start with a chopped guitar phrase, answer it with sax, then open up into a heavier second drop. Keep it warm and leave space.
 
@@ -95,7 +104,7 @@ For chat, install [Codex CLI](https://developers.openai.com/codex/cli/) or [Clau
 
 | To do this | In Relay Studio |
 | --- | --- |
-| Sketch an arrangement | Open the project menu → New session. Start blank or load the demo. Change BPM in the transport and bar count at the bottom. |
+| Sketch an arrangement | Click the project title to start blank, open the demo, rename, or restore the previous session. Change BPM in the transport and bar count at the bottom. |
 | Shape a sound | Click a layer. Choose a synth or an Apple sampler preset. Start with one of 12 patches. Try pitch drop and glide on an 808, ratio and depth on an FM mallet, or filter, delay, compression and reverb on a sampled break. |
 | Edit a pattern | Open Notes. Click to write or remove. Drag a note to move it or its right edge to resize. Option-drag copies. Option-click cycles velocity. Quantize, swing and transpose apply to the pattern. Regions on one layer share a pattern. Duplicate the layer for independent variations. |
 | Arrange regions | Drag to move, drag either edge to trim, or double-click empty lane space to place a region. Click the ruler to seek. Click a region to set its offset, split, repeat or delete it. |

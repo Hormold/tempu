@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")"
 app="build/Relay Studio.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/Web"
-swiftc -O -swift-version 5 Studio/*.swift -o "$app/Contents/MacOS/Relay Studio"
+swiftc -target "$(uname -m)-apple-macosx14.0" -O -swift-version 5 Studio/*.swift -o "$app/Contents/MacOS/Relay Studio"
 cp Web/* "$app/Contents/Resources/Web/"
 cp Studio/*.command separate.py "$app/Contents/Resources/"
 cp Info.plist "$app/Contents/"
