@@ -644,16 +644,17 @@ async function send(crated = null) {
     let plan, next, prepared;
     if (composing) {
       ({ plan, next, prepared } = await produceSong(q, context));
+      const develop=localStorage.autoDevelop==='true'||listenIntent(q)===3
       if (
         plan.edits.length &&
         status.listener &&
-        localStorage.autoListen === 'true'
+        (develop || localStorage.autoListen === 'true')
       ) {
         try {
           listenControl(true);
-          const heard = await hearMix(next, prepared, 'your first draft');
+          const heard = await hearMix(next, prepared, 'your first draft',develop);
           plan.message += '\n\nLocal listen · ' + heard.critique;
-          const result = await refineMix(next, prepared, q, heard, true);
+          const result = develop?await developSong(next,prepared,q,heard):await refineMix(next, prepared, q, heard, true);
           next = result.best;
           prepared = result.audio;
           plan.message += '\n' + result.text;

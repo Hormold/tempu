@@ -15,18 +15,19 @@ function nextStep() {
   if (stopListening) throw Error('Review stopped.');
 }
 function listenIntent(text) {
+  const critiqueOnly = /\b(?:only|just) (?:critique|review|listen)|\b(?:do not|don't|no) (?:edit|change|fix|edits|changes|rewrite)|\b(?:what|how) (?:would|should|could|can)\b/i.test(text)
+  if(!critiqueOnly && /\bdevelop (?:this |my |our |the )?(?:song|track|beat|idea)\b/i.test(text))return 3
+
   if (
     !/\b(?:listen(?= back\b| and\b| to (?:this|my|the|our|it)\b|[,.!?]|$)|critique|review (?:this|my|the|our) (?:mix|song|track))\b/i.test(
       text,
     )
   )
     return 0;
-  if (
-    /\b(?:what|how) (?:would|should|could|can)\b|\b(?:only|just) (?:critique|review|listen)|\b(?:do not|don't|no) (?:edit|change|fix|edits|changes)/i.test(
-      text,
-    )
-  )
-    return 1;
+  if(critiqueOnly)return 1
+  if(!/\b(?:mix only|only (?:the )?mix|mixing only)\b/i.test(text)
+     && /\b(?:improve|improving|fix|rewrite|rework|change|replace|develop|iterate|better|refine|revise|switch|rearrange|make|until)\b/i.test(text)
+     && /\b(?:music|melod\w*|song|instruments?|arrangement|hook|chorus|verse|groove|chords?|ending|bridge|until|phrasing|drop|drums?|rearrange)\b/i.test(text))return 3
   return /\b(?:improve|improving|fix|refine|polish|edit|change|apply|better|iterate|remix|tweak|revise|master)\b/i.test(
     text,
   )
@@ -49,29 +50,35 @@ function listenPanel() {
       : '<p>Set up MOSS-Music locally using the steps in the Relay Studio README. No audio was sent.</p>') +
       (ready
         ? btn('reviewNow', 'Listen and critique') +
-          btn('refineNow', 'Listen, revise and compare', 'light')
+          btn('refineNow', 'Refine mix only') + btn('developNow','Develop song','light')
         : '') +
       (status.listener
-        ? '<label class="prefRow">Review and refine new songs automatically<input type="checkbox" id="autoListen" ' +
+        ? '<label class="prefRow">Refine new mixes automatically<input type="checkbox" id="autoListen" ' +
           (localStorage.autoListen === 'true' ? 'checked' : '') +
-          '></label><p>One revision per new song. For an existing project, clear the selection first. Nothing replaces your arrangement without Keep.</p>'
+          '></label><p>One mix pass per new song.</p><label class="prefRow">Develop new songs automatically<input type="checkbox" id="autoDevelop" '+(localStorage.autoDevelop==='true'?'checked':'')+'></label><p>Develop song sends the score and listening notes to your agent. It can rewrite parts and compare up to four versions. Clear the selection first. Nothing replaces your arrangement without Keep.</p>'
         : ''),
   );
-  if (status.listener)
-    $('autoListen').onchange = (e) => {
-      localStorage.autoListen = String(e.target.checked);
-    };
+  if(status.listener)for(const key of ['autoListen','autoDevelop']){
+   $(key).onchange=e=>{
+     localStorage[key]=String(e.target.checked)
+     if(e.target.checked){
+       const other=key==='autoListen'?'autoDevelop':'autoListen'
+       $(other).checked=false
+       localStorage[other]='false'
+     }
+   }
+  }
   if (ready)
     for (const [key, mode] of [
       ['reviewNow', 1],
-      ['refineNow', 2],
+      ['refineNow', 2], ['developNow',3],
     ])
       on(key, () => {
         $('modal').close();
         const q = $('prompt').value.trim();
         reviewSession(
           q ||
-            (mode === 1
+            (mode===3?'Develop this song. Preserve its strongest idea and improve the writing and arrangement.':mode === 1
               ? 'Listen back and critique the mix.'
               : 'Listen back and improve the mix. Preserve the hook and the feel.'),
           mode,
@@ -111,7 +118,7 @@ function listenFacts(s, mix) {
     sections,
   };
 }
-async function hearMix(s, bufs, label) {
+async function hearMix(s, bufs, label, musical = false) {
   check(
     (s.bars * 240) / s.bpm <= 240,
     'Listen back currently supports songs up to four minutes.',
@@ -119,7 +126,7 @@ async function hearMix(s, bufs, label) {
   progress('Rendering ' + label + '…');
   const mix = await render(s, bufs);
   nextStep();
-  const facts = listenFacts(s, mix);
+  const facts = listenFacts(s, mix); if(musical) facts.pulse=phraseEvidence(mix,s.bars);
   // Downsample once with Web Audio's band-limited conversion. MOSS consumes 16 kHz.
   const context = new OfflineAudioContext(
     2,
@@ -133,7 +140,7 @@ async function hearMix(s, bufs, label) {
   const pcm = await context.startRendering();
   nextStep();
   progress('MOSS-Music is listening to ' + label + ' locally…');
-  const critique = await bridge('listenMix', encode(wav(pcm)));
+  const critique = await bridge('listenMix', encode(wav(pcm)),{musical});
   nextStep();
   return { ...facts, critique };
 }
@@ -272,9 +279,9 @@ async function reviewSession(q, mode) {
   if (!status.listener)
     return toast('Set up the local MOSS-Music listener first.');
   if (!song.tracks.length) return toast('Create or open a song first.');
-  if (mode === 2 && focus !== null)
-    return toast('Clear the selection for a whole-mix revision.');
-  if (mode === 2 && !status[provider]) return providers();
+  if (mode >= 2 && focus !== null)
+    return toast('Clear the selection for a whole-song revision.');
+  if (mode >= 2 && !status[provider]) return providers();
   const old = song;
   waiting = true;
   old.chat.push({ me: true, text: q });
@@ -282,10 +289,10 @@ async function reviewSession(q, mode) {
   chat();
   try {
     listenControl(true);
-    const a = await hearMix(old, buffers, 'the mix');
+    const a = await hearMix(old, buffers, 'the song',mode===3);
     old.chat.push({ me: false, text: 'Local listen · ' + a.critique });
-    if (mode === 2) {
-      const result = await refineMix(old, buffers, q, a);
+    if (mode >= 2) {
+      const result = await (mode===3?developSong:refineMix)(old, buffers, q, a);
       old.chat.push({ me: false, text: result.text });
       if (result.best !== old) {
         result.best.chat = clone(old.chat);
@@ -298,7 +305,7 @@ async function reviewSession(q, mode) {
           a: buffers,
           b: result.audio,
           new: true,
-          summary: 'Listen back · mix revision',
+          summary: mode===3?'Develop song · preferred take':'Listen back · mix revision',
         };
         audition(true);
       }

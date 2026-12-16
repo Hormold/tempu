@@ -12,7 +12,7 @@ func listenerPython() -> URL? {
   ]
   .first { fm.isExecutableFile(atPath: $0.path) }
 }
-func listenToMix(_ value: String) throws -> String {
+func listenToMix(_ value: String, musical: Bool) throws -> String {
   guard let python = listenerPython(),
     let script = Bundle.main.path(forResource: "listen", ofType: "py")
   else {
@@ -29,7 +29,7 @@ func listenToMix(_ value: String) throws -> String {
   defer { try? fm.removeItem(at: dir) }
   let file = dir.appendingPathComponent("listen.wav")
   try audio.write(to: file)
-  let output = try run(python.path, ["-I", script, file.path], timeout: 360)
+  let output = try run(python.path, ["-I", script, file.path, musical ? "song" : "mix"], timeout: 360)
   let marker = "RELAY_REPORT "
   guard let line = output.split(separator: "\n").last(where: { $0.hasPrefix(marker) }) else {
     throw Issue("The listener did not return a critique.")
