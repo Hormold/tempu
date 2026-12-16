@@ -9,7 +9,8 @@ function fail(e) {
 }
 window.addEventListener('unhandledrejection', (e) => fail(e.reason));
 function modal(title, html, style = '') {
-  dismissMenu();$('modal').className = style;
+  dismissMenu();
+  $('modal').className = style;
   $('modal').onclose = null;
   $('modal').oncancel = null;
   $('heading').textContent = title;
@@ -17,7 +18,7 @@ function modal(title, html, style = '') {
   $('modal').showModal();
 }
 function menu(title, items, note = '') {
-  anchoredMenu(title,items,note)
+  anchoredMenu(title, items, note);
 }
 function ask(title, value, done) {
   modal(
@@ -188,7 +189,9 @@ function replace(s) {
   zoom = 1;
   return commit(s);
 }
-function fresh(){switchSession(blank())}
+function fresh() {
+  switchSession(blank());
+}
 async function saveSong() {
   if (locked()) return;
   if (await bridge('save', JSON.stringify(song), { name: song.title }))
@@ -515,7 +518,7 @@ function chat() {
             '</div>',
         )
         .join('')
-    : `<div class="welcome"><div class="aurora" aria-hidden="true">${sequence(45, (i) => '<b style="height:' + Math.round(6 + 47 * Math.pow(Math.sin(i * 0.205), 2) * (0.34 + 0.66 * Math.sin(i * 0.74) ** 2)) + 'px"></b>').join('')}</div><h2>${focus === null ? 'What are we making?' : 'Shape your selection'}</h2><p>${focus === null ? 'Describe a track or point to clips in the timeline. Preview the result before keeping it.' : 'Only the highlighted parts can change. The rest of the mix gives the agent context.'}</p>${ideas.map((v, i) => btn('idea' + i, icon(['album','disc','layers'][i], 17) + esc(v) + '<span>↗</span>', 'suggest')).join('')}</div>`;
+    : `<div class="welcome"><div class="aurora" aria-hidden="true">${sequence(45, (i) => '<b style="height:' + Math.round(6 + 47 * Math.pow(Math.sin(i * 0.205), 2) * (0.34 + 0.66 * Math.sin(i * 0.74) ** 2)) + 'px"></b>').join('')}</div><h2>${focus === null ? 'What are we making?' : 'Shape your selection'}</h2><p>${focus === null ? 'Describe a track or point to clips in the timeline. Preview the result before keeping it.' : 'Only the highlighted parts can change. The rest of the mix gives the agent context.'}</p>${ideas.map((v, i) => btn('idea' + i, icon(['album', 'disc', 'layers'][i], 17) + esc(v) + '<span>↗</span>', 'suggest')).join('')}</div>`;
   if (!song.chat.length)
     ideas.forEach((v, i) =>
       on('idea' + i, () => {
@@ -714,7 +717,9 @@ async function refreshAuth() {
     }
   chat();
 }
-function providers(){settingsView('agents')}
+function providers() {
+  settingsView('agents');
+}
 function setup() {
   for (let k of Object.keys(paths))
     if ($(k))
@@ -735,7 +740,7 @@ function setup() {
   on('rewind', () => seek(cycle ? range()[0] : 0));
   on('save', saveSong);
   on('export', () => exportStudio());
-  setupExperience()
+  setupExperience();
   on('undo', () => historyStep(false));
   on('redo', () => historyStep(true));
   on('dock', toggleChat);
@@ -781,6 +786,12 @@ function setup() {
   };
   document.onkeydown = (e) => {
     if ($('modal').open || e.target.matches('input,textarea,select')) return;
+    if (
+      e.target.matches('button') &&
+      ['Enter', ' '].includes(e.key) &&
+      e.target.closest('.pop')
+    )
+      return;
     if (view === 'arrange' && toolKey(e)) return;
     if (e.code === 'Space') {
       e.preventDefault();
@@ -836,13 +847,16 @@ async function start() {
   paint();
   tick();
   if (window.checking) await refreshAuth();
-  else refreshAuth();
-  if (window.checking) await testApp();else if(!saved&&!localStorage.welcomed)welcome(true);
+  else refreshAuth().then(repaintAgents);
+  if (window.checking) await testApp();
+  else if (!saved && !window.songwriting && !localStorage.welcomed)
+    welcome(true);
 }
 async function testApp() {
   const wait = () => new Promise((resolve) => setTimeout(resolve, 350));
   await wait();
-  await bridge('shot', 'studio');await experienceCheck(wait);
+  await bridge('shot', 'studio');
+  await experienceCheck(wait);
 
   check(
     !$('full') && !$('scope') && !$('expand') && $('pickRow').hidden,

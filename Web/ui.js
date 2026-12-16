@@ -64,6 +64,10 @@ const track = () => song.tracks[idx],
   selectedClip = () => track()?.clips[ci];
 function paintTransport() {
   $('play').innerHTML = icon(playing ? 'pause' : 'play', 16);
+  if ($('previewTour'))
+    $('previewTour').innerHTML =
+      icon(playing ? 'pause' : 'play') +
+      (playing ? 'Pause' : 'Listen to ' + esc(song.title));
   $('cycle').classList.toggle('active', cycle);
   $('undo').disabled = !before.length || !!pending;
   $('redo').disabled = !after.length || !!pending;
@@ -96,9 +100,17 @@ function position() {
   song.tracks.forEach((t, i) => {
     let m = $('meter' + i);
     if (!m) return;
+    peak.fill(0);
     if (active[0]) active[0].nodes[i]?.meter.getFloatTimeDomainData(peak);
-    m.style.width =
-      (playing ? Math.min(100, Math.max(...peak) * 155) : 0) + '%';
+    const amp = Math.max(Math.max(...peak), -Math.min(...peak));
+    const percent =
+      (playing
+        ? view === 'mix'
+          ? clamp(((20 * Math.log10(amp || 0.000001) + 48) * 100) / 51, 0, 100)
+          : Math.min(100, amp * 155)
+        : 0) + '%';
+    if (view === 'mix') m.style.height = percent;
+    else m.style.width = percent;
   });
 }
 function draw(c, t, b, clip) {
@@ -160,6 +172,9 @@ function slider(k, t, i, cls = '') {
   let [a, b] = bounds[k];
   return `<input class="${cls}" id="${k + i}" type="range" aria-label="${esc(t.name)} ${k}" min="${a}" max="${b}" step=".001" value="${t[k]}">`;
 }
+function decibels(v) {
+  return v ? (20 * Math.log10(v)).toFixed(1) + ' dB' : '−∞ dB';
+}
 function bindSlider(k, t, i) {
   let el = $(k + i),
     old;
@@ -171,7 +186,9 @@ function bindSlider(k, t, i) {
     old ??= clone(song);
     t[k] = +el.value;
     liveMix();
-    if ($('out' + k + i)) $('out' + k + i).textContent = t[k].toFixed(2);
+    if ($('out' + k + i))
+      $('out' + k + i).textContent =
+        view === 'mix' && k === 'gain' ? decibels(t[k]) : t[k].toFixed(2);
   };
   el.onchange = () => {
     if (!old) return;
@@ -206,7 +223,7 @@ function board() {
       song.tracks
         .map(
           (t, i) =>
-            `<div class="channel" style="--c:${palette[t.color]}"><strong class="name">${esc(t.name)}</strong><div class="row">${buttons(t, i)}</div><small>Pan</small>${slider('pan', t, i)}${slider('gain', t, i, 'vertical')}<span class="small" id="outgain${i}">${t.gain.toFixed(2)}</span>${btn('inspect' + i, 'Edit', 'outline')}</div>`,
+            `<div class="channel" style="--c:${palette[t.color]}"><span class="instrument">${icon(voiceIcon(t), 18)}</span><strong class="name">${esc(t.name)}</strong><div class="row">${buttons(t, i)}</div><small>Pan</small>${slider('pan', t, i)}<div class="fader">${slider('gain', t, i, 'vertical')}<div class="db"><em id="meter${i}"></em></div><div class="scale"><span>+3</span><span>−9</span><span>−22</span><span>−35</span><span>−48</span></div></div><span class="small" id="outgain${i}">${decibels(t.gain)}</span>${btn('inspect' + i, 'Edit', 'outline')}</div>`,
         )
         .join('') +
       '</div>';
