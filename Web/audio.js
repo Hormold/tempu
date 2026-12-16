@@ -209,7 +209,10 @@ async function sound(t, bpm) {
   return b;
 }
 async function prepare(s) {
-  return Promise.all(s.tracks.map((t) => sound(t, s.bpm)));
+  // Bound the number of simultaneous base64, PCM and decoded copies of long stems.
+  const result = [];
+  for (const track of s.tracks) result.push(await sound(track, s.bpm));
+  return result;
 }
 function audible(t, s) {
   return !t.mute && (!s.tracks.some((q) => q.solo) || t.solo);

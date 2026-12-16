@@ -60,6 +60,10 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
     let config = WKWebViewConfiguration()
     config.mediaTypesRequiringUserActionForPlayback = []
     config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "relay")
+    // Offline bounces never show a window. WebKit otherwise suspends longer renders.
+    if rendering, #available(macOS 14.0, *) {
+      config.preferences.inactiveSchedulingPolicy = .none
+    }
     if testing {
       config.websiteDataStore = .nonPersistent()
       config.userContentController.addUserScript(

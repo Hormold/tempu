@@ -472,3 +472,20 @@ test('agent flips cannot read outside a highlighted time range', async () => {
   const result = await crateTools.realize(song, cut(1), null, 'flip', ctx);
   assert.equal(result.tracks.at(-1).clips[0][1], song.bpm / 120);
 });
+test('preparing large sessions decodes one track at a time in mixer order', async () => {
+  const vm = require('node:vm');
+  const fs = require('node:fs');
+  const context = vm.createContext({ AudioContext: class {}, setInterval() {} });
+  vm.runInContext(fs.readFileSync(require.resolve('../Web/audio.js'), 'utf8'), context);
+  let loading = 0;
+  context.sound = async (track, bpm) => {
+    assert.equal(++loading, 1);
+    assert.equal(bpm, 101);
+    await new Promise((resolve) => setImmediate(resolve));
+    loading--;
+    return track.name;
+  };
+  const tracks = Array.from({ length: 16 }, (_, i) => ({ name: 'Stem ' + i }));
+  const buffers = await context.prepare({ tracks, bpm: 101 });
+  assert.deepEqual(Array.from(buffers), tracks.map((t) => t.name));
+});
