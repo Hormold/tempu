@@ -106,8 +106,8 @@ header {
 .brand {
   gap: 9px;
   font-size: 15px;
-  font-weight: 650;
-  letter-spacing: -0.35px;
+  font-weight: 750;
+  letter-spacing: 0.055em;
 }
 #mark,
 .logo {

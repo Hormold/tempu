@@ -9,7 +9,7 @@ Object.assign(paths, {
   folder: 'M2 7V4h7l3 3h10v13H2z',
   gear: 'M4 5h16M4 12h16M4 19h16M9 3v4m7 3v4m-8 3v4',
 });
-const repo = 'https://github.com/ethanplusai/relay-studio';
+const repo = 'https://github.com/ethanplusai/tempu';
 let trigger, activeMenu;
 function dismissMenu(returnFocus = false) {
   if (!activeMenu) return;
@@ -307,7 +307,7 @@ function settingsView(page = 'general') {
     general:
       toggle('studioContrast', 'Increase control contrast') +
       toggle('studioMotion', 'Reduce animation') +
-      '<p>Relay also follows your Mac’s motion setting.</p>' +
+      '<p>TEMPU also follows your Mac’s motion setting.</p>' +
       btn('walk', 'Welcome tour', 'outline') +
       btn('keysHelp', 'Keyboard shortcuts'),
     agents:
@@ -323,7 +323,7 @@ function settingsView(page = 'general') {
       btn('stemHelp', 'Setup guide ↗') +
       '</div><p>Playback uses your Mac’s output device. The editor works at 44.1 kHz. Choose 44.1 or 48 kHz when exporting.</p>',
     updates:
-      '<div class="prefRow"><strong id="versionLabel">Relay Studio</strong>' +
+      '<div class="prefRow"><strong id="versionLabel">TEMPU</strong>' +
       btn('checkUpdates', 'Check now', 'outline') +
       '</div><p role="status" id="releaseNote">Check GitHub for a newer signed build. No background downloads.</p>' +
       btn('versions', 'View releases ↗'),
@@ -381,7 +381,7 @@ function settingsView(page = 'general') {
           ? 'No signed releases published yet.'
           : tag === 'current'
             ? 'You have the latest version.'
-            : 'Relay Studio ' +
+            : 'TEMPU ' +
               tag +
               ' is available. Open releases to download it.';
       } catch (e) {
@@ -419,7 +419,7 @@ function shortcuts() {
 function welcome(first, step = 0) {
   const pages = [
     [
-      'Welcome to Relay Studio',
+      'Welcome to TEMPU',
       '<div class="waveIntro">' +
         sequence(
           61,

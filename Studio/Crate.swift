@@ -3,6 +3,7 @@ import Cocoa
 import Security
 
 // The key never enters the web view, score, request URL, or agent process.
+// Retain the original Keychain service so upgrades never orphan a saved key.
 private let keyQuery: Dict = [
   kSecClass as String: kSecClassGenericPassword,
   kSecAttrService as String: "ai.ethanplus.relaystudio.lyria",
