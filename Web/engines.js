@@ -130,11 +130,31 @@ function recordRange(item) {
     a = clamp(item.start ?? 0, 0, Math.max(0, len - 0.05));
   return [a, clamp(item.end ?? len, a + 0.05, len)];
 }
+function midiRoot(match) {
+  return (
+    48 +
+    { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 }[match[1]] +
+    (['b', '♭'].includes(match[2]) ? -1 : match[2] ? 1 : 0)
+  );
+}
+function writtenChords(text) {
+  const line = text.match(
+    /\b(?:progression|chords)\s*[:=]\s*([^.!?\n;]+)/,
+  )?.[1];
+  if (!line) return [];
+  const parts = line
+    .trim()
+    .split(/[\s,|–—→-]+/)
+    .slice(0, 8)
+    .map((part) => part.match(/^([a-g])([#♯♭b]?)(maj|min|m)?(7|9)?$/));
+  return parts.length >= 2 && parts.every(Boolean) ? parts : [];
+}
 function localScore(meta, seed) {
   const text = meta.prompt.toLowerCase();
-  const dark = /dark|minor|haunt|noir|cinema|sad|melanchol|dust|soul/.test(
-    text,
-  );
+  const key = text.match(/\b([a-g])([#♯♭b]?)\s*(minor|major|min\b|maj\b)/);
+  const dark = key
+    ? key[3].startsWith('min')
+    : /dark|minor|haunt|noir|cinema|sad|melanchol|dust|soul/.test(text);
   const keys = /jazz|soul|keys|piano|rhodes|gospel/.test(text);
   const sparse = /solo|isolated|unaccompanied/.test(text);
   const drums =
@@ -142,14 +162,8 @@ function localScore(meta, seed) {
     !/no drums|drumless/.test(text);
   const bpm = clamp(meta.bpm || (/slow|soul/.test(text) ? 82 : 104), 40, 240),
     s = { ...blank(), bpm, bars: 8 };
-  const key = text.match(/\b([a-g])([#♯♭b]?)\s*(?:minor|major|min\b|maj\b)/);
-  const root = meta.motif?.length
-      ? 48
-      : key
-        ? 48 +
-          { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 }[key[1]] +
-          (['b', '♭'].includes(key[2]) ? -1 : key[2] ? 1 : 0)
-        : 48 + (seed % 7),
+  const progression = writtenChords(text);
+  const root = key ? midiRoot(key) : meta.motif?.length ? 48 : 48 + (seed % 7),
     prog = dark ? [0, -4, 3, -2] : [0, 5, 9, 7];
   const chord = [],
     bass = [],
@@ -159,9 +173,10 @@ function localScore(meta, seed) {
     snare = [];
   for (let i = 0; i < 8; i++) {
     const n = i % 4,
-      r = root + prog[n],
+      symbol = progression.length ? progression[i % progression.length] : null,
+      r = symbol ? midiRoot(symbol) : root + prog[n],
       b = i * 4,
-      m = dark ? n === 0 : n === 2;
+      m = symbol ? ['m', 'min'].includes(symbol[3]) : dark ? n === 0 : n === 2;
     const tones = [
       r,
       r + (m ? 3 : 4),
@@ -169,6 +184,13 @@ function localScore(meta, seed) {
       r + (m || (!dark && n === 3) ? 10 : 11),
       r + 14,
     ];
+    if (symbol) {
+      if (!symbol[4]) tones.length = 3;
+      else {
+        tones[3] = r + (symbol[3] === 'maj' ? 11 : 10);
+        if (symbol[4] === '7') tones.length = 4;
+      }
+    }
     tones.forEach((p, j) =>
       chord.push([b + j * 0.027, p, i === 6 ? 1.4 : 3.55, 0.39 - j * 0.025]),
     );
@@ -179,7 +201,7 @@ function localScore(meta, seed) {
       if ((i + j + seed) % 4 === 0) continue;
       lead.push([
         b + time,
-        tones[motif[(j + seed + (i > 3 ? 2 : 0)) % 6]] + 12,
+        tones[motif[(j + seed + (i > 3 ? 2 : 0)) % 6] % tones.length] + 12,
         j === 2 ? 0.9 : 0.44,
         0.32 + j * 0.03,
       ]);
@@ -219,7 +241,7 @@ function localScore(meta, seed) {
     lead.length = 0;
     for (let i = 0; i < 4; i++)
       for (const [beat, note, len, velocity] of meta.motif)
-        lead.push([beat + i * 8, note, len, velocity]);
+        lead.push([beat + i * 8, note + root - 48, len, velocity]);
   }
   if (!sparse) {
     add('bass', bass, 0.57, { tone: 0.48 });

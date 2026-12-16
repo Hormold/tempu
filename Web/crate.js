@@ -395,6 +395,9 @@ function recordInfo(r) {
       '</p><label>Remember what you like about this sound<input id="taste" maxlength="220" placeholder="Loose snare, muted keys, wide chorus"></label>' +
       btn('saveTaste', 'Save preference', 'light') +
       btn('skipTaste', r.disliked ? 'Remove dislike' : 'Less like this') +
+      (m.engine === 'local' && m.motif?.length
+        ? btn('replayNotes', 'Render again from saved notes')
+        : '') +
       btn('refRecord', 'Use as a project reference') +
       (status.split
         ? btn('splitRecord', 'Separate into four Crate stems')
@@ -409,6 +412,21 @@ function recordInfo(r) {
     on('master', async () => {
       if (await bridge('masterWav', r.asset, { name: r.name }))
         $('modal').close();
+    });
+  if ($('replayNotes'))
+    on('replayNotes', async () => {
+      if (crateRun) return;
+      $('modal').close();
+      await runBatch(async () =>
+        addRecord(
+          await recordLocal({
+            ...m,
+            name: r.name + ' · Reprise',
+            date: Date.now(),
+            parent: r.name,
+          }),
+        ),
+      );
     });
   $('taste').value = r.taste || '';
   const update = async () => {

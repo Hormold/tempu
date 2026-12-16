@@ -421,6 +421,34 @@ test('local composer validates motifs and discards untrusted plan fields', () =>
       53,
     );
 });
+test('agent melodies transpose from C alongside chords and bass', () => {
+  const meta = { prompt: 'F minor soul', motif: [[1, 75, 0.25, 0.4]] };
+  const tracks = crateTools.localScore(meta, 2).tracks;
+  assert.deepEqual(
+    Array.from(tracks, (t) => t.notes[0][1]),
+    [53, 41, 80],
+  );
+  assert.equal(tracks[0].notes[1][1], 56);
+  const major = crateTools.localScore(
+    { ...meta, prompt: 'E♭ major soul' },
+    2,
+  ).tracks;
+  assert.equal(major[0].notes[1][1], 55);
+  assert.equal(major[2].notes[0][1], 78);
+});
+test('render the written eight-bar progression using the requested chord roots', () => {
+  const score = crateTools.localScore(
+    { prompt: 'F minor soul. Chords: Fm, Bbm, Eb, Ab, Db, Bbm, Cm, Fm.' },
+    4,
+  );
+  assert.deepEqual(
+    Array.from(
+      score.tracks[1].notes.filter((n) => n[0] % 4 === 0),
+      (n) => n[1],
+    ),
+    [41, 46, 39, 44, 37, 46, 36, 41],
+  );
+});
 test('Crate hook picks leave enough source for a three-second instrumental reference', () => {
   const a = {
     seconds: 20,

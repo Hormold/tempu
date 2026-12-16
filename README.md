@@ -25,13 +25,13 @@ Open **Crate → Create**, or ask in the sidebar. Pick up to ten takes. Let your
 
 | Start with | What you get |
 | --- | --- |
-| **Local synth** | Eight-bar instrumental sketches. Keywords shape a small set of synth arrangements. The optional producer can compose a lead melody. The synth also works without an account. |
+| **Local synth** | Eight-bar instrumental sketches. Keywords shape a small set of synth arrangements. The optional producer can compose a lead melody and specify up to eight chords. Try `F minor soul keys. Chords: Fm, Bbm, Eb, Ab, Db, Bbm, Cm, Fm.` The synth also works without an account. |
 | **Lyria 4** | Google-generated audio from a reviewed prompt, an optional instrumental passage or a previous Google generation. Requires a paid Gemini API key. |
 | **Import** | Audio files from your Mac. Select a layer’s ••• menu → **Render layer to Crate** to sample your own production with its effects. |
 
 **Dig through your library.** Search names, tags, prompts, estimated keys or tempos. Play a take, drag on the waveform to hear a passage, or try **Find hook** for an energy and attack-based suggestion. Save a favorite passage with **Save ★**. The heart saves the whole recording. Use **•••** to add taste notes, request fewer sounds like this one, export WAV, add a reference, hide the take or separate four stems with the optional local separator.
 
-**Make the flip.** Drag a record onto a bar to add a new layer, use **+ Layer** to place the highlight at the playhead, or open **Slice** to program the pads. **Agent flip** clears timeline focus and asks the producer to chop the passage into a new layer. **Variation** starts a new take with the original description.
+**Make the flip.** Drag a record onto a bar to add a new layer, use **+ Layer** to place the highlight at the playhead, or open **Slice** to program the pads. **Agent flip** clears timeline focus and asks the producer to chop the passage into a new layer. **Variation** starts a new take with the original description. For agent-composed synth takes, **••• → Render again from saved notes** reuses the saved motif, tempo and seed without another agent call.
 
 ### Connect Google Lyria 4
 
