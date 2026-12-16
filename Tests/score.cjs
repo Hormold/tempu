@@ -705,3 +705,98 @@ test('out-of-range numeric controls fit the mixer, invalid data still fails', as
     /numeric highpass/,
   );
 });
+
+function listening(extra = {}) {
+  const vm = require('node:vm');
+  const context = vm.createContext(extra);
+  for (const name of ['song', 'research', 'producer', 'listen'])
+    vm.runInContext(
+      require('node:fs').readFileSync(
+        require.resolve('../Web/' + name + '.js'),
+        'utf8',
+      ),
+      context,
+    );
+  return context;
+}
+test('listen intent distinguishes feedback, production and unrelated prompts', () => {
+  const { listenIntent } = listening();
+  assert.equal(listenIntent('listen back and keep improving it'), 2);
+  assert.equal(
+    listenIntent('listen to this and tell me what should change'),
+    1,
+  );
+  assert.equal(listenIntent('critique but do not edit'), 1);
+  assert.equal(listenIntent('write a song called Listen Up'), 0);
+});
+test('listener protects the arrangement, levels and original take', () => {
+  const { listenEdits, compareGuard } = listening();
+  const s = demo(),
+    original = JSON.stringify(s);
+  for (const change of [
+    { track: 'new' },
+    { track: 0, notes: [] },
+    { track: 0, mute: true },
+    { track: 0, gain: 5 },
+  ])
+    assert.throws(() => listenEdits(s, plan(change)));
+  const a = { peak: 0.8, rms: 0.1, quietBars: 0 };
+  for (const delta of [
+    { peak: 1 },
+    { rms: 0.01 },
+    { rms: 0.4 },
+    { quietBars: 3 },
+  ])
+    assert.ok(compareGuard(a, { ...a, ...delta }));
+  assert.equal(compareGuard(a, a), '');
+  assert.equal(JSON.stringify(s), original);
+});
+test('a better listen pass reaches audition, stops on a tie and leaves A intact', async () => {
+  const song = demo(),
+    original = JSON.stringify(song.tracks);
+  let calls = 0,
+    listens = 0,
+    previews = 0;
+  const c = listening({
+    song,
+    buffers: [],
+    status: { listener: true, codex: true },
+    provider: 'codex',
+    locked: () => false,
+    focus: null,
+    head: 0,
+    waiting: false,
+    pending: null,
+    $: () => ({}),
+    chat() {},
+    progress() {},
+    persist() {},
+    audition() {
+      previews++;
+    },
+    prepare: async () => [],
+    bridge: async () =>
+      JSON.stringify(
+        [
+          plan({ track: 0, gain: 0.321 }),
+          { pick: 'B', why: 'clearer' },
+          plan({ track: 0, gain: 0.28 }),
+          { pick: 'A', why: 'tie' },
+        ][calls++],
+      ),
+  });
+  c.progress = () => {};
+  c.hearMix = async () => ({
+    peak: 0.8,
+    rms: 0.1,
+    quietBars: 0,
+    critique: 'review ' + ++listens,
+  });
+  await c.reviewSession('listen back and keep improving', 2);
+  assert.equal(previews, 1, JSON.stringify(song.chat.slice(-1)));
+  assert.equal(c.pending.next.tracks[0].gain, 0.321);
+  assert.equal(JSON.stringify(c.pending.old.tracks), original);
+  assert.equal(listens, 3);
+  assert.equal(calls, 4);
+  assert.equal(c.waiting, false);
+});

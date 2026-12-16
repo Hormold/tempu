@@ -38,6 +38,28 @@ Song requests on an empty timeline use a separate arrangement workflow. Give it 
 
 For a separate songwriting autosave, launch `"build/Relay Studio.app/Contents/MacOS/Relay Studio" --songwriting`. It starts blank the first time and restores Songwriting.json on subsequent launches. Use only one window per autosave mode.
 
+## Listen back on Apple silicon
+
+Open **Listen** beside Send. **Listen and critique** renders the mix and runs [MOSS-Music](https://huggingface.co/mlx-community/MOSS-Music-8B-Thinking-4bit) locally. It accepts songs up to four minutes. Allow several minutes per pass. **Stop** takes effect after the current step. The temporary 16 kHz WAV is removed after processing. The model can mishear instruments, dynamics and timing. Check its notes against playback.
+
+Clear the selection and ask “Listen back and keep improving this mix. Keep the hook, give the kick more space.” Relay sends the written review, section levels, active layer indices, mix controls and brief to your chosen agent. Each pass uses up to two agent calls. Relay validates mix edits, renders again, listens again and compares reports. Big level shifts, new long gaps or a tie favor the previous mix. A preferred edit opens for A/B playback before **Keep**. Only mix settings and automation can change here. Request arrangement changes in regular chat.
+
+**Listen, revise and compare** tries one pass. “Keep improving” or “iterate” allows up to two, stopping early without a win. Enable **Review and refine new songs automatically** under Listen for a single pass on each new chat composition before preview. This is off by default. A failed review leaves the draft available.
+
+Optional setup with uv and about 6 GB of model storage. Relay also recognizes an existing compatible Resonance environment. Restart Relay after setup.
+
+```sh
+envdir="$HOME/Library/Application Support/Relay Studio/listener"
+uv venv --python 3.12 "$envdir"
+uv pip install --python "$envdir/bin/python" 'mlx-audio==0.6.11'
+HF_HUB_DISABLE_IMPLICIT_TOKEN=1 "$envdir/bin/python" - <<'PYTHON'
+from huggingface_hub import snapshot_download
+snapshot_download("mlx-community/MOSS-Music-8B-Thinking-4bit",
+    revision="b14123a419b6254b92d9e55b8a5b6f7285e05c70",
+    allow_patterns=["*.json", "*.txt", "*.jinja", "model.safetensors"])
+PYTHON
+```
+
 ## Make your own records to sample
 
 > Generate three dusty soul records for Crate. Give each one a different keyboard hook, then flip the first one into a beat.
@@ -164,7 +186,7 @@ The optional helper expects the [HTDemucs checkpoint](https://huggingface.co/ade
 ### Your projects and your data
 
 - **Save As** writes a self-contained `.relay` file with score, chat and embedded audio. Save a copy before switching projects. Autosave holds the most recent session, including both versions of a pending preview, in `~/Library/Application Support/Relay Studio`. Imported audio stays there for reuse, including audio from older sessions. Project files can be large.
-- Chat sends your request, score, layer names, playhead, recent conversation, retained brief excerpts, shortlisted loop names and metadata, and local audio measurements to the chosen CLI. The agent also receives reference names, preferences, estimated pitch, transients, energy, spectral balance and stereo width. For artist and song requests, a separate online search receives the subject extracted from your text. Keep sensitive information out of search requests. The coding agent receives no audio files. Only an explicitly approved instrumental reference goes to Google. MIDI estimates work best on a single clear voice. The agent cannot directly listen to a mix through this integration.
+- Chat sends your request, score, layer names, playhead, recent conversation, retained brief excerpts, shortlisted loop names and metadata, and local audio measurements to the chosen CLI. The agent also receives reference names, preferences, estimated pitch, transients, energy, spectral balance and stereo width. For artist and song requests, a separate online search receives the subject extracted from your text. Keep sensitive information out of search requests. The coding agent receives no audio files. Only an explicitly approved instrumental reference goes to Google. MIDI estimates work best on a single clear voice. Listen back runs locally. Written reviews appear in chat and may be included in subsequent agent requests.
 - Crate is shared across projects on this Mac. Recordings, prompts, favorites, preference notes and optional Google interaction IDs stay in the app support directory. Hiding a record retains its audio. A portable project includes the audio it uses. It excludes the rest of the library, API credentials and Google edit history.
 - Agent-directed Crate generation shares up to 12 saved preference summaries with your selected coding agent. Review the final text before sharing it with Google.
 - Proposals are data. No generated scripts are executed. CLI sign-in is handled by the installed provider tools. Review imported projects before sending their contents to an agent.

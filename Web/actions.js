@@ -564,6 +564,7 @@ function chat() {
     (provider === 'codex' ? 'Codex · Astra' : 'Claude Code') +
     icon('down', 12);
   $('send').disabled = waiting || !!pending;
+  $('listen').disabled = listeningPass ? stopListening : $('send').disabled;
   $('proposal').innerHTML = pending
     ? '<strong>' +
       esc(pending.summary) +
@@ -621,6 +622,8 @@ async function send(crated = null) {
   if (locked()) return;
   let q = $('prompt').value.trim();
   if (!q) return;
+  if (!crated?.source && song.tracks.length && listenIntent(q))
+    return reviewSession(q, listenIntent(q));
   const composing = !crated?.source && songBrief(q, focus, song);
   if (!composing && !crated?.source && crateIntent(q))
     return composeRecord(q, null, true);
@@ -641,6 +644,27 @@ async function send(crated = null) {
     let plan, next, prepared;
     if (composing) {
       ({ plan, next, prepared } = await produceSong(q, context));
+      if (
+        plan.edits.length &&
+        status.listener &&
+        localStorage.autoListen === 'true'
+      ) {
+        try {
+          listenControl(true);
+          const heard = await hearMix(next, prepared, 'your first draft');
+          plan.message += '\n\nLocal listen · ' + heard.critique;
+          const result = await refineMix(next, prepared, q, heard, true);
+          next = result.best;
+          prepared = result.audio;
+          plan.message += '\n' + result.text;
+        } catch (error) {
+          plan.message +=
+            '\nDraft preserved. Review stopped. ' +
+            (error.message || String(error));
+        } finally {
+          listenControl(false);
+        }
+      }
     } else {
       input += '\n' + producerInstructions(context);
       const direction = keptDirection(song.chat);
@@ -775,6 +799,7 @@ function setup() {
       ['Clear chat and keep song', () => edit((s) => (s.chat = []))],
     ]),
   );
+  on('listen', listenPanel);
   on('send', () => send());
   on('provider', providers);
   on('close', () => $('modal').close());
