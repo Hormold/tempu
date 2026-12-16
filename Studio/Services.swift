@@ -1,0 +1,210 @@
+import AVFoundation
+import Foundation
+
+typealias Dict = [String: Any]
+let fm = FileManager.default
+let home = fm.homeDirectoryForCurrentUser
+let appData = home.appendingPathComponent("Library/Application Support/Relay Studio")
+let support = testing ? fm.temporaryDirectory.appendingPathComponent(UUID().uuidString) : appData
+let library = URL(fileURLWithPath: "/Library/Audio/Apple Loops/Apple")
+let temp = fm.temporaryDirectory
+let nodeBins = ((try? fm.contentsOfDirectory(atPath: home.path + "/.nvm/versions/node")) ?? [])
+  .sorted { $0.compare($1, options: .numeric) == .orderedDescending }.map {
+    home.path + "/.nvm/versions/node/" + $0 + "/bin"
+  }
+let bins =
+  [home.path + "/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"] + nodeBins
+func binary(_ name: String) -> String? {
+  var paths = bins.map { $0 + "/" + name }
+  if name == "codex" {
+    paths.insert(
+      "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
+      at: 0)
+  }
+  return paths.first { fm.isExecutableFile(atPath: $0) }
+}
+struct Issue: LocalizedError {
+  var errorDescription: String?
+  init(_ s: String) { errorDescription = s }
+}
+func run(_ path: String, _ args: [String], input: String = "", timeout: Double = 180) throws
+  -> String
+{
+  let dir = temp.appendingPathComponent(UUID().uuidString)
+  try fm.createDirectory(
+    at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+  defer { try? fm.removeItem(at: dir) }
+  let p = Process()
+  p.executableURL = URL(fileURLWithPath: path)
+  p.arguments = args
+  p.currentDirectoryURL = dir
+  p.environment = [
+    "USER": NSUserName(), "LOGNAME": NSUserName(), "HOME": home.path,
+    "PATH": bins.joined(separator: ":"), "LANG": "en_US.UTF-8", "TMPDIR": temp.path,
+  ]
+  let src = dir.appendingPathComponent("input")
+  let dst = dir.appendingPathComponent("output")
+  let log = dir.appendingPathComponent("log")
+  try input.write(to: src, atomically: true, encoding: .utf8)
+  try Data().write(to: dst)
+  try Data().write(to: log)
+  p.standardInput = try FileHandle(forReadingFrom: src)
+  p.standardOutput = try FileHandle(forWritingTo: dst)
+  p.standardError = try FileHandle(forWritingTo: log)
+  try p.run()
+  let timer = DispatchWorkItem { if p.isRunning { p.terminate() } }
+  DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: timer)
+  p.waitUntilExit()
+  timer.cancel()
+  let output = try String(contentsOf: dst, encoding: .utf8)
+  if p.terminationStatus != 0 {
+    let info = (try? String(contentsOf: log, encoding: .utf8)) ?? ""
+    let reason = info.split(separator: "\n").last.map(String.init) ?? String(output.prefix(240))
+    throw Issue(
+      reason.isEmpty
+        ? "Process stopped. Check your connection and sign-in." : String(reason.prefix(300)))
+  }
+  return output
+}
+func agent(_ name: String, _ prompt: String) throws -> String {
+  guard ["claude", "codex"].contains(name), let path = binary(name) else {
+    throw Issue("Install this CLI and sign in in Terminal.")
+  }
+  let args =
+    name == "codex"
+    ? [
+      "exec", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--skip-git-repo-check",
+      "--sandbox", "read-only", "--disable", "shell_tool", "--disable", "multi_agent", "-c",
+      "web_search=\"disabled\"", "-m", "gpt-6.3-astra", "-",
+    ]
+    : [
+      "-p", "--tools", "", "--strict-mcp-config", "--mcp-config", "{\"mcpServers\":{}}",
+      "--no-session-persistence", "--disable-slash-commands",
+    ]
+  return try run(path, args, input: prompt)
+}
+func asset(_ key: String) throws -> URL {
+  guard let id = UUID(uuidString: key) else { throw Issue("Invalid audio reference") }
+  return support.appendingPathComponent(id.uuidString + ".wav")
+}
+func importAudio(_ url: URL) throws -> Dict {
+  let key = UUID().uuidString
+  let out = try asset(key)
+  let file = try AVAudioFile(forReading: url)
+  guard Double(file.length) / file.processingFormat.sampleRate <= 900 else {
+    throw Issue("Choose a file under 15 minutes.")
+  }
+  _ = try run(
+    "/usr/bin/afconvert", ["-f", "WAVE", "-d", "LEI16@44100", "-c", "2", url.path, out.path])
+  return ["name": url.deletingPathExtension().lastPathComponent, "asset": key]
+}
+func loops() -> [String] {
+  guard let list = fm.enumerator(atPath: library.path) else { return [] }
+  return list.compactMap { $0 as? String }.filter { $0.lowercased().hasSuffix(".caf") }.sorted()
+}
+func apple(_ path: String) throws -> Dict {
+  let url = library.appendingPathComponent(path).resolvingSymlinksInPath()
+  guard url.path.hasPrefix(library.path + "/"), url.pathExtension == "caf" else {
+    throw Issue("Unknown loop")
+  }
+  return try importAudio(url)
+}
+func split(_ key: String) throws -> [Dict] {
+  let file = try asset(key)
+  let dir = temp.appendingPathComponent(UUID().uuidString)
+  try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+  defer { try? fm.removeItem(at: dir) }
+  guard let script = Bundle.main.path(forResource: "separate", ofType: "py") else {
+    throw Issue("Missing separator")
+  }
+  _ = try run(appData.path + "/venv/bin/python", [script, file.path, dir.path], timeout: 1200)
+  return try ["Drums", "Bass", "Other", "Vocals"].map {
+    try importAudio(dir.appendingPathComponent($0 + ".wav"))
+  }
+}
+func archive(_ json: String, to url: URL) throws {
+  guard let obj = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? Dict,
+    let tracks = obj["tracks"] as? [Dict]
+  else { throw Issue("Invalid project") }
+  var audio = [String: String]()
+  for key in Set(tracks.compactMap { $0["asset"] as? String }) {
+    audio[key] = try Data(contentsOf: asset(key)).base64EncodedString()
+  }
+  try JSONSerialization.data(withJSONObject: ["song": obj, "audio": audio]).write(
+    to: url, options: .atomic)
+}
+func unpack(_ url: URL) throws -> String {
+  guard let data = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? Dict,
+    var song = data["song"] as? Dict, var tracks = song["tracks"] as? [Dict],
+    let audio = data["audio"] as? [String: String]
+  else { throw Issue("Invalid project") }
+  var ids = [String: String]()
+  for i in tracks.indices {
+    if let key = tracks[i]["asset"] as? String {
+      if ids[key] == nil {
+        guard let bytes = Data(base64Encoded: audio[key] ?? ""),
+          bytes.starts(with: Data("RIFF".utf8))
+        else { throw Issue("Missing audio") }
+        let id = UUID().uuidString
+        try bytes.write(to: asset(id), options: .atomic)
+        ids[key] = id
+      }
+      tracks[i]["asset"] = ids[key]
+    }
+  }
+  song["tracks"] = tracks
+  return String(decoding: try JSONSerialization.data(withJSONObject: song), as: UTF8.self)
+}
+
+// Render the system General MIDI bank offline. No Logic process or private plug-in paths.
+func instrument(_ data: Dict) throws -> String {
+  guard let notes = data["notes"] as? [[Double]], let program = data["program"] as? UInt8,
+    let seconds = data["seconds"] as? Double, seconds > 0, seconds <= 120,
+    let beat = data["beat"] as? Double, beat > 0, beat <= 2
+  else { throw Issue("Keep Apple instrument patterns under two minutes.") }
+  let engine = AVAudioEngine()
+  let sampler = AVAudioUnitSampler()
+  let rate = 44100.0
+  engine.attach(sampler)
+  let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2)!
+  engine.connect(sampler, to: engine.mainMixerNode, format: format)
+  try sampler.loadSoundBankInstrument(
+    at: URL(
+      fileURLWithPath:
+        "/System/Library/Components/CoreAudio.component/Contents/Resources/gs_instruments.dls"),
+    program: program, bankMSB: 121, bankLSB: 0)
+  try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 1024)
+  try engine.start()
+  defer { engine.stop() }
+  var events = [(Int, UInt8, UInt8)]()
+  for n in notes
+  where n.count == 4 && (0...8192).contains(n[0]) && (0...127).contains(n[1])
+    && (0...128).contains(n[2]) && (0...1).contains(n[3])
+  {
+    let key = UInt8(n[1])
+    events.append((Int(n[0] * beat * rate), key, UInt8(n[3] * 120)))
+    events.append((Int((n[0] + n[2]) * beat * rate), key, 0))
+  }
+  events.sort { $0.0 > $1.0 }
+  let buf = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1024)!
+  var result = Data()
+  var frame = 0
+  let total = Int(seconds * rate)
+  while frame < total {
+    while let e = events.last, e.0 <= frame {
+      events.removeLast()
+      if e.2 == 0 {
+        sampler.stopNote(e.1, onChannel: 0)
+      } else {
+        sampler.startNote(e.1, withVelocity: e.2, onChannel: 0)
+      }
+    }
+    let count = min(1024, total - frame, (events.last?.0 ?? total) - frame)
+    guard try engine.renderOffline(AVAudioFrameCount(count), to: buf) == .success,
+      buf.frameLength > 0
+    else { throw Issue("Sampler failed to render") }
+    result.append(UnsafeBufferPointer(start: buf.floatChannelData![0], count: Int(buf.frameLength)))
+    frame += Int(buf.frameLength)
+  }
+  return result.base64EncodedString()
+}

@@ -1,0 +1,336 @@
+const bridge = (op, value = '', extra = {}) =>
+  window.webkit.messageHandlers.relay.postMessage({ op, value, ...extra });
+const ctx = new AudioContext({ sampleRate: 44100 }),
+  sr = 44100,
+  pi = Math.PI;
+function bytes(s) {
+  const raw = atob(s),
+    array = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) array[i] = raw.charCodeAt(i);
+  return array;
+}
+function encode(data) {
+  let s = '';
+  for (let i = 0; i < data.length; i += 24576)
+    s += btoa(String.fromCharCode(...data.subarray(i, i + 24576)));
+  return s;
+}
+const cache = new Map();
+let buffers = [],
+  playing = false,
+  head = 0,
+  origin = 0,
+  active = [],
+  cycle = false,
+  version = 0;
+function synth(t, beat) {
+  const seconds = t.period * beat;
+  check(
+    seconds <= 120,
+    'Synth patterns can be up to two minutes. Use longer regions to repeat them.',
+  );
+  const b = ctx.createBuffer(1, Math.max(1, Math.round(seconds * sr)), sr),
+    a = b.getChannelData(0);
+  let seed = 1234,
+    work = 0;
+  for (const [pos, pitch, len, v] of t.notes) {
+    const freq = 440 * Math.pow(2, (pitch - 69) / 12),
+      start = Math.round(pos * beat * sr),
+      dur = len * beat;
+    const size = Math.ceil(Math.min(seconds, dur + t.release) * sr);
+    work += size;
+    check(
+      work < 32000000,
+      'Pattern too dense. Shorten notes or reduce polyphony.',
+    );
+    let last = 0;
+    for (let j = 0; j < size; j++) {
+      let x = j / sr,
+        p = 2 * pi * freq * x,
+        env =
+          Math.min(1, x / t.attack) *
+          Math.pow(clamp(1 - (x - dur) / t.release, 0, 1), 2);
+      seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+      let n = seed / 2147483648 - 1,
+        h = (n - last) * 0.5,
+        y;
+      last = n;
+      switch (t.voice) {
+        case 'kick':
+          y =
+            Math.sin(
+              2 * pi * (0.79 * freq * x + 2.3 * (1 - Math.exp(-35 * x))),
+            ) *
+              Math.exp(-9 * x) +
+            0.32 * n * Math.exp(-320 * x);
+          break;
+        case 'snare':
+          y =
+            (n * 0.62 + Math.sin(p * 2.6) * 0.45 * Math.exp(-29 * x)) *
+            Math.exp(-14 * x);
+          break;
+        case 'hat':
+          y = h * Math.exp((-7 * x) / Math.max(0.1, dur));
+          break;
+        case 'bass':
+          y =
+            0.86 * Math.sin(p) +
+            0.19 * Math.sin(p * 2) +
+            0.075 * Math.sin(3 * p);
+          break;
+        case 'pad':
+          y =
+            (Math.sin(p) +
+              Math.sin(p * 1.004) +
+              Math.sin(0.997 * p) +
+              0.4 * Math.sin(2 * p)) *
+            0.22;
+          break;
+        case 'bell':
+          y =
+            Math.sin(p + 1.7 * Math.exp(-5 * x) * Math.sin(2.002 * p)) *
+            0.68 *
+            Math.exp(-1.35 * x);
+          break;
+        case 'pluck':
+          y =
+            (Math.sin(p) + 0.32 * Math.sin(2 * p) + 0.16 * Math.sin(p * 3)) *
+            0.7 *
+            Math.exp(-6 * x);
+          break;
+        case 'saw':
+          y = 0;
+          for (let k = 1; k <= 12 && freq * k < 20000; k++)
+            y += (Math.sin(k * p) * 0.52) / k;
+          break;
+        case 'noise':
+          y = n;
+          break;
+        default:
+          y = Math.sin(p);
+      }
+      a[(start + j) % a.length] += v * env * y;
+    }
+  }
+  return b;
+}
+async function sound(t, bpm) {
+  const key = JSON.stringify(
+    t.asset
+      ? [t.asset, t.reverse]
+      : [t.voice, t.notes, t.period, bpm, t.attack, t.release, t.reverse],
+  );
+  if (cache.has(key)) return cache.get(key);
+  let b,
+    beat = 60 / bpm;
+  if (t.asset)
+    b = await ctx.decodeAudioData(bytes(await bridge('read', t.asset)).buffer);
+  else if (Object.hasOwn(programs, t.voice)) {
+    let raw = await bridge('instrument', '', {
+      seconds: t.period * beat,
+      program: programs[t.voice],
+      notes: t.notes,
+      beat,
+    });
+    let floats = new Float32Array(bytes(raw).buffer);
+    b = ctx.createBuffer(1, floats.length, sr);
+    b.copyToChannel(floats, 0);
+  } else b = synth(t, beat);
+  if (t.reverse)
+    for (let i = 0; i < b.numberOfChannels; i++) b.getChannelData(i).reverse();
+  if (cache.size >= 24) cache.delete(cache.keys().next().value);
+  cache.set(key, b);
+  return b;
+}
+async function prepare(s) {
+  return Promise.all(s.tracks.map((t) => sound(t, s.bpm)));
+}
+function audible(t, s) {
+  return !t.mute && (!s.tracks.some((q) => q.solo) || t.solo);
+}
+function graph(context, s, bufs, from, to, when, only = -1) {
+  const beat = 60 / s.bpm,
+    master = context.createGain();
+  master.gain.value = 0.68;
+  const limiter = context.createDynamicsCompressor();
+  limiter.threshold.value = -5;
+  limiter.knee.value = 3;
+  limiter.ratio.value = 16;
+  limiter.attack.value = 0.002;
+  limiter.release.value = 0.12;
+  master.connect(limiter).connect(context.destination);
+  let nodes = s.tracks.map((t, i) => {
+    const gain = context.createGain(),
+      pan = context.createStereoPanner(),
+      filter = context.createBiquadFilter(),
+      delay = context.createDelay(3),
+      send = context.createGain(),
+      meter = context.createAnalyser();
+    meter.fftSize = 256;
+    const shape = context.createWaveShaper(),
+      amount = 1 + 5 * t.drive;
+    if (t.drive)
+      shape.curve = Float32Array.from(
+        sequence(
+          1025,
+          (j) => Math.tanh((j / 512 - 1) * amount) / Math.tanh(amount),
+        ),
+      );
+    filter
+      .connect(shape)
+      .connect(gain)
+      .connect(pan)
+      .connect(meter)
+      .connect(master);
+    delay.delayTime.value = 0.75 * beat;
+    pan.connect(delay).connect(send).connect(master);
+    send.connect(delay);
+    gain.gain.value = (only < 0 ? audible(t, s) : only === i) ? t.gain : 0;
+    pan.pan.value = t.pan;
+    filter.frequency.value = 120 * Math.pow(160, t.tone);
+    send.gain.value = t.echo;
+    let sources = [];
+    for (const [start, length, offset] of t.clips) {
+      let a = Math.max(start, from),
+        z = Math.min(start + length, to);
+      if (z <= a) continue;
+      let src = context.createBufferSource(),
+        gate = context.createGain(),
+        begin = when + (a - from) * beat,
+        end = when + (z - from) * beat;
+      src.buffer = bufs[i];
+      src.loop = true;
+      src.playbackRate.value = t.rate;
+      gate.gain.setValueAtTime(0, begin);
+      gate.gain.linearRampToValueAtTime(
+        1,
+        begin + Math.min(0.003, (end - begin) / 3),
+      );
+      gate.gain.setValueAtTime(1, end - Math.min(0.006, (end - begin) / 3));
+      gate.gain.linearRampToValueAtTime(0, end);
+      src.connect(gate).connect(filter);
+      src.start(
+        begin,
+        ((offset + (a - start) * t.rate) * beat) % src.buffer.duration,
+      );
+      src.stop(end);
+      sources.push(src);
+    }
+    return { sources, gain, pan, filter, send, meter, delay };
+  });
+  return {
+    nodes,
+    stop() {
+      master.disconnect();
+      limiter.disconnect();
+      for (const n of nodes) {
+        n.send.disconnect();
+        n.delay.disconnect();
+        for (const src of n.sources) src.stop();
+      }
+    },
+  };
+}
+function liveMix() {
+  for (const g of active)
+    g.nodes.forEach((n, i) => {
+      const t = song.tracks[i];
+      if (!t) return;
+      for (const [param, value] of [
+        [n.gain.gain, audible(t, song) ? t.gain : 0],
+        [n.pan.pan, t.pan],
+        [n.filter.frequency, 120 * Math.pow(160, t.tone)],
+        [n.send.gain, t.echo],
+      ])
+        param.setTargetAtTime(value, ctx.currentTime, 0.012);
+    });
+}
+function halt() {
+  version++;
+  active.forEach((g) => g.stop());
+  active = [];
+  playing = false;
+}
+function range() {
+  return cycle && selectedClip()
+    ? [
+        selectedClip()[0],
+        Math.min(song.bars * 4, selectedClip()[0] + selectedClip()[1]),
+      ]
+    : [0, song.bars * 4];
+}
+function play() {
+  halt();
+  ctx.resume();
+  let [a, z] = range();
+  if (z <= a) return;
+  if (head < a || head >= z) head = a;
+  playing = true;
+  origin = ctx.currentTime + 0.028 - (head * 60) / song.bpm;
+  active = [
+    graph(ctx, song, buffers, head, z, origin + (head * 60) / song.bpm),
+  ];
+  paintTransport();
+}
+function updateTransport() {
+  if (playing) {
+    const beat = 60 / song.bpm,
+      [a, z] = range();
+    head = Math.max(0, (ctx.currentTime - origin) / beat);
+    if (cycle && active.length === 1 && head > z - 0.4 / beat)
+      active.push(graph(ctx, song, buffers, a, z, origin + z * beat));
+    if (head >= z) {
+      if (cycle && active.length > 1) {
+        active.shift().stop();
+        origin += (z - a) * beat;
+        head = a + (head - z);
+      } else {
+        halt();
+        head = 0;
+        paintTransport();
+      }
+    }
+  }
+}
+function tick() {
+  updateTransport();
+  position();
+  requestAnimationFrame(tick);
+}
+function wav(b) {
+  let out = new Uint8Array(44 + b.length * 4),
+    v = new DataView(out.buffer);
+  function str(i, s) {
+    for (let j = 0; j < s.length; j++) out[i + j] = s.charCodeAt(j);
+  }
+  str(0, 'RIFF');
+  v.setUint32(4, out.length - 8, true);
+  str(8, 'WAVEfmt ');
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true);
+  v.setUint16(22, 2, true);
+  v.setUint32(24, sr, true);
+  v.setUint32(28, sr * 4, true);
+  v.setUint16(32, 4, true);
+  v.setUint16(34, 16, true);
+  str(36, 'data');
+  v.setUint32(40, out.length - 44, true);
+  for (let c = 0; c < 2; c++) {
+    let a = b.getChannelData(c);
+    for (let i = 0; i < a.length; i++)
+      v.setInt16(44 + i * 4 + c * 2, clamp(a[i], -1, 1) * 32767, true);
+  }
+  return out;
+}
+async function render(s, bufs, only = -1) {
+  const frames = Math.ceil(((s.bars * 240) / s.bpm) * sr);
+  check(frames <= sr * 900, 'Export up to 15 minutes at once.');
+  const offline = new OfflineAudioContext(2, frames, sr);
+  graph(offline, s, bufs, 0, s.bars * 4, 0, only);
+  return offline.startRendering();
+}
+
+// WebKit can suspend animation frames when a different app covers the window.
+setInterval(() => {
+  if (playing) updateTransport();
+}, 100);

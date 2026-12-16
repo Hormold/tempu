@@ -1,0 +1,949 @@
+let timer;
+function toast(message, ms = 4200) {
+  clearTimeout(timer);
+  $('toast').textContent = message;
+  if (ms) timer = setTimeout(() => ($('toast').textContent = ''), ms);
+}
+function fail(e) {
+  toast(e.message || String(e), 8000);
+}
+window.addEventListener('unhandledrejection', (e) => fail(e.reason));
+function modal(title, html) {
+  $('heading').textContent = title;
+  $('contents').innerHTML = html;
+  $('modal').showModal();
+}
+function menu(title, items, note = '') {
+  modal(title, note + items.map(([k], i) => btn('item' + i, esc(k))).join(''));
+  items.forEach(([, f], i) =>
+    on('item' + i, () => {
+      $('modal').close();
+      f();
+    }),
+  );
+}
+function ask(title, value, done) {
+  modal(
+    title,
+    '<input id="answer" maxlength="90" value="' +
+      esc(value) +
+      '">' +
+      btn('ok', 'Apply'),
+  );
+  $('answer').select();
+  on('ok', () => {
+    let v = $('answer').value.trim();
+    if (v) {
+      $('modal').close();
+      done(v);
+    }
+  });
+  $('answer').onkeydown = (e) => {
+    if (e.key === 'Enter') $('ok').click();
+  };
+}
+function fit(s) {
+  s.bars = Math.max(
+    s.bars,
+    ...s.tracks.flatMap((t) =>
+      t.clips.map((c) => Math.ceil((c[0] + c[1]) / 4)),
+    ),
+  );
+}
+function locked() {
+  if (pending || busy || waiting) {
+    toast(
+      pending
+        ? 'Keep or discard the proposed take first.'
+        : 'Wait for the current operation to finish.',
+    );
+    return true;
+  }
+  return false;
+}
+function persist() {
+  return bridge('autosave', JSON.stringify(song));
+}
+async function commit(next, previous = song, remember = true) {
+  if (locked()) return false;
+  busy = true;
+  try {
+    valid(next);
+    let b = await prepare(next);
+    const resume = playing;
+    halt();
+    if (remember) {
+      before.push(previous);
+      if (before.length > 80) before.shift();
+      after = [];
+    }
+    song = next;
+    buffers = b;
+    idx = clamp(idx, 0, Math.max(0, song.tracks.length - 1));
+    ci = clamp(ci, 0, Math.max(0, (track()?.clips.length || 0) - 1));
+    if (focus !== null) focus = track() ? idx : null;
+    head = clamp(head, 0, song.bars * 4);
+    paint();
+    if (resume) play();
+    await persist();
+    return true;
+  } catch (e) {
+    if (song !== next) song = previous;
+    fail(e);
+    paint();
+    return false;
+  } finally {
+    busy = false;
+  }
+}
+async function edit(change) {
+  if (locked()) {
+    paint();
+    return;
+  }
+  let next = clone(song);
+  change(next);
+  return commit(next);
+}
+async function historyStep(redo) {
+  if (document.activeElement.matches('textarea,input[type=text]'))
+    return document.execCommand(redo ? 'redo' : 'undo');
+  if (locked()) return;
+  let from = redo ? after : before,
+    to = redo ? before : after;
+  if (!from.length) return;
+  let old = song;
+  if (await commit(from.at(-1), song, false)) {
+    from.pop();
+    to.push(old);
+    paintTransport();
+  }
+}
+function seek(at) {
+  head = clamp(at, 0, song.bars * 4);
+  if (playing) play();
+  position();
+}
+function toggleChat() {
+  if (view === 'full') {
+    view = 'arrange';
+    paint();
+  } else document.body.classList.toggle('closed');
+}
+function replace(s) {
+  if (locked()) return;
+  halt();
+  head = 0;
+  panel = '';
+  focus = null;
+  idx = ci = 0;
+  view = 'arrange';
+  cycle = false;
+  zoom = 1;
+  commit(s);
+}
+function fresh() {
+  menu(
+    'Start a session',
+    [
+      ['Blank session', () => replace(blank())],
+      ['Violet Hour · demo', () => replace(demo())],
+      ['Save current project…', saveSong],
+    ],
+    '<p>Save a copy first if you want to keep the current autosave.</p>',
+  );
+}
+async function saveSong() {
+  if (locked()) return;
+  if (await bridge('save', JSON.stringify(song), { name: song.title }))
+    toast('Project saved with audio.');
+}
+async function openSong() {
+  if (locked()) return;
+  let data = await bridge('open');
+  if (data) replace(valid(JSON.parse(data)));
+}
+async function bounce(only = -1) {
+  if (locked() || !song.tracks.length) return;
+  busy = true;
+  toast('Rendering stereo WAV…', 0);
+  try {
+    let b = await render(song, buffers, only);
+    let ok = await bridge('export', encode(wav(b)), {
+      name: only < 0 ? song.title : song.tracks[only].name,
+    });
+    toast(ok ? 'WAV exported.' : '');
+  } catch (e) {
+    fail(e);
+  } finally {
+    busy = false;
+  }
+}
+function newLayer() {
+  if (locked()) return;
+  menu('Add a layer', [
+    ['Import audio…', addAudio],
+    ['Browse Apple Loops', browse],
+    ...voices.map((v) => [
+      (Object.hasOwn(programs, v) ? 'Apple sampler · ' : 'Synth · ') + v,
+      () => {
+        idx = song.tracks.length;
+        ci = 0;
+        panel = 'Notes';
+        view = 'arrange';
+        edit((s) =>
+          s.tracks.push(
+            layer(
+              v[0].toUpperCase() + v.slice(1),
+              v,
+              [],
+              4,
+              [[0, 4, 0]],
+              idx % 8,
+            ),
+          ),
+        );
+      },
+    ]),
+  ]);
+}
+async function audioLayer(ref, color) {
+  let t = layer(ref.name, 'audio', [], 4, [], color % 8, 0.75);
+  t.asset = ref.asset;
+  let b = await sound(t, song.bpm);
+  t.period = (b.duration * song.bpm) / 60;
+  t.clips = [[0, t.period, 0]];
+  t.tone = 1;
+  let data = b.getChannelData(0),
+    power = 0,
+    peak = 0,
+    steps = [],
+    last = 0;
+  for (let i = 0; i < data.length; i += 512) {
+    let sum = 0;
+    for (let j = i; j < Math.min(data.length, i + 512); j++) {
+      peak = Math.max(peak, Math.abs(data[j]));
+      sum += data[j] ** 2;
+    }
+    power += sum;
+    let level = Math.sqrt(sum / 512);
+    steps.push(Math.max(0, level - last));
+    last = level;
+  }
+  let best = 0,
+    bpm = 0;
+  for (let n = 70; n <= 175; n++) {
+    let lag = Math.round((60 * sr) / (512 * n)),
+      score = 0;
+    for (let i = lag; i < steps.length; i++) score += steps[i] * steps[i - lag];
+    if (score > best) {
+      best = score;
+      bpm = Math.round((60 * sr) / (512 * lag));
+    }
+  }
+  t.analysis = {
+    ...evidence(data, steps, sr),
+    seconds: +b.duration.toFixed(3),
+    estimatedBpm: bpm,
+    peak: +peak.toFixed(3),
+    rms: +Math.sqrt(power / data.length).toFixed(3),
+  };
+  return t;
+}
+async function addAudio(path) {
+  if (locked()) return;
+  busy = true;
+  try {
+    let ref =
+      typeof path === 'string'
+        ? await bridge('loop', path)
+        : await bridge('import');
+    if (!ref) return;
+    let t = await audioLayer(ref, song.tracks.length);
+    if (path && typeof path === 'string' && t.period < 128) {
+      const beats = 2 ** Math.round(Math.log2(t.period));
+      if (beats >= 1 && beats <= 128) {
+        t.rate = t.period / beats;
+        t.clips[0][1] = beats;
+      }
+    }
+    idx = song.tracks.length;
+    ci = 0;
+    panel = 'Region';
+    view = 'arrange';
+    busy = false;
+    await edit((s) => {
+      s.tracks.push(t);
+      fit(s);
+    });
+  } catch (e) {
+    fail(e);
+  } finally {
+    busy = false;
+  }
+}
+let catalog;
+async function browse() {
+  catalog ??= await bridge('loops');
+  modal(
+    'Apple Loops',
+    '<input type="search" placeholder="Search ' +
+      catalog.length +
+      ' local loops" id="query"><div id="loopsList"></div>',
+  );
+  function results() {
+    const items = catalog
+      .filter((x) => x.toLowerCase().includes($('query').value.toLowerCase()))
+      .slice(0, 80);
+    $('loopsList').innerHTML =
+      items
+        .map((x, i) => btn('loop' + i, esc(x.replace(/\.caf$/, ''))))
+        .join('') || '<p>No matching CAF loops found in the Apple library.</p>';
+    items.forEach((path, i) =>
+      on('loop' + i, () => {
+        $('modal').close();
+        addAudio(path);
+      }),
+    );
+  }
+  $('query').oninput = results;
+  results();
+  $('query').focus();
+}
+async function separate() {
+  if (locked()) return;
+  if (!status.split)
+    return toast(
+      'Configure the optional HTDemucs environment in the README first.',
+    );
+  busy = true;
+  toast(
+    'Separating audio locally. Longer recordings can take several minutes…',
+    0,
+  );
+  try {
+    const sourceIndex = idx,
+      refs = await bridge('split', track().asset);
+    let next = clone(song),
+      src = next.tracks[sourceIndex];
+    for (let ref of refs) {
+      let t = await audioLayer(ref, next.tracks.length);
+      t.clips = clone(src.clips);
+      t.rate = src.rate;
+      t.reverse = src.reverse;
+      t.gain = src.gain;
+      t.solo = src.solo;
+      next.tracks.push(t);
+    }
+    src.mute = true;
+    src.solo = false;
+    busy = false;
+    toast('Original muted · four layers added');
+    await commit(next);
+  } catch (e) {
+    fail(e);
+  } finally {
+    busy = false;
+  }
+}
+function extractNotes() {
+  if (locked()) return;
+  const t = track(),
+    a = t.analysis?.approxPitchSecondsMidi;
+  if (!a?.length || t.reverse)
+    return toast('Use a forward, pitched recording with a clear melody.');
+  const notes = a.map(([sec, n], i) => {
+    const from = (sec * song.bpm) / 60;
+    return [
+      from,
+      n,
+      Math.max(
+        0.05,
+        Math.min(1, (((a[i + 1]?.[0] ?? sec + 0.25) - sec) * song.bpm) / 60),
+      ),
+      0.68,
+    ];
+  });
+  let period = Math.min(t.period, (24 * song.bpm) / 60);
+  const next = layer(
+    t.name + ' · Sketch',
+    'pluck',
+    notes,
+    period,
+    [[0, period, 0]],
+    (t.color + 1) % 8,
+  );
+  const original = idx;
+  idx = song.tracks.length;
+  ci = 0;
+  panel = 'Notes';
+  edit((s) => {
+    s.tracks[original].mute = true;
+    s.tracks.push(next);
+    fit(s);
+  });
+  toast('Approximate melody from the first 24 seconds. Original muted.');
+}
+function layerMenu() {
+  let t = track();
+  menu(
+    t.name,
+    [
+      [
+        'Rename…',
+        () =>
+          ask('Layer name', t.name, (name) =>
+            edit((s) => (s.tracks[idx].name = name)),
+          ),
+      ],
+      [
+        t.solo ? 'Unsolo' : 'Solo',
+        () => edit((s) => (s.tracks[idx].solo = !t.solo)),
+      ],
+      [
+        'Duplicate layer',
+        () =>
+          edit((s) =>
+            s.tracks.splice(idx + 1, 0, {
+              ...clone(t),
+              name: t.name + ' copy',
+              color: (t.color + 1) % 8,
+            }),
+          ),
+      ],
+      [
+        'Add region at playhead',
+        () =>
+          edit((s) => {
+            s.tracks[idx].clips.push([head, t.period, 0]);
+            fit(s);
+          }),
+      ],
+      ...(t.asset
+        ? [
+            ['Slice into pads…', chops],
+            ['Extract notes…', extractNotes],
+            ['Separate into four stems', separate],
+            [
+              'Fit to bars…',
+              () =>
+                ask(
+                  'Length in bars (changes pitch)',
+                  Math.max(1, Math.round(t.period / 4)),
+                  (v) =>
+                    edit((s) => {
+                      let a = s.tracks[idx];
+                      a.rate = t.period / (4 * Number(v));
+                      a.clips = [[0, 4 * Number(v), 0]];
+                      fit(s);
+                    }),
+                ),
+            ],
+          ]
+        : [
+            [
+              'Pattern length…',
+              () =>
+                ask('Pattern length in beats', t.period, (v) =>
+                  edit((s) => (s.tracks[idx].period = Number(v))),
+                ),
+            ],
+          ]),
+      ['Export isolated WAV…', () => bounce(idx)],
+      ['Delete layer', () => edit((s) => s.tracks.splice(idx, 1))],
+    ],
+    t.asset
+      ? '<p>' +
+          esc(t.analysis?.seconds) +
+          ' s · Estimated ' +
+          esc(t.analysis?.estimatedBpm) +
+          ' BPM · Peak ' +
+          esc(t.analysis?.peak) +
+          '</p>'
+      : '',
+  );
+}
+function chat() {
+  let el = $('conversation');
+  const ideas =
+    focus === null
+      ? [
+          'Add a soft counter-melody',
+          'Give the drums more swing',
+          'Break down this arrangement',
+        ]
+      : [
+          'Make this layer warmer',
+          'Add a variation at the end',
+          'Explain how this part works',
+        ];
+  el.innerHTML = song.chat.length
+    ? song.chat
+        .map(
+          (m) =>
+            '<div class="message ' +
+            (m.me ? 'mine' : '') +
+            '">' +
+            esc(m.text) +
+            '</div>',
+        )
+        .join('')
+    : `<div class="welcome"><div class="logo">${icon('mark', 30)}</div><h2>What are we making?</h2><p>${focus === null ? 'Work on the whole song or focus on one layer. Listen to each change before you keep it.' : 'Editing ' + esc(track()?.name) + '. Other layers stay untouched.'}</p>${ideas.map((v, i) => btn('idea' + i, icon(['loops', 'wave', 'star'][i], 15) + v, 'suggest')).join('')}</div>`;
+  if (!song.chat.length)
+    ideas.forEach((v, i) =>
+      on('idea' + i, () => {
+        $('prompt').value = v;
+        $('prompt').focus();
+      }),
+    );
+  if (waiting) el.innerHTML += '<p>Working on the score…</p>';
+  el.scrollTop = el.scrollHeight;
+  $('scope').innerHTML =
+    icon('target', 13) +
+    esc(focus === null ? 'Whole song' : track()?.name) +
+    icon('down', 12);
+  $('provider').innerHTML =
+    '<span style="color:' +
+    (status[provider + 'Auth'] ? '#7bdead' : '#ffb987') +
+    '">●</span>' +
+    (provider === 'codex' ? 'Codex · Astra' : 'Claude Code') +
+    icon('down', 12);
+  $('send').disabled = waiting || !!pending;
+  $('proposal').innerHTML = pending
+    ? '<strong>' +
+      esc(pending.summary) +
+      '</strong><div class="row">' +
+      btn('ab', pending.new ? 'Hear original' : 'Hear edit', 'outline') +
+      btn('discard', 'Discard') +
+      btn('keep', 'Keep', 'light') +
+      '</div>'
+    : '';
+  if (pending) {
+    on('ab', () => audition(!pending.new, true));
+    on('discard', () => finish(false));
+    on('keep', () => finish(true));
+  }
+}
+function audition(useNew, listen = false) {
+  let resume = playing;
+  halt();
+  pending.new = useNew;
+  song = useNew ? pending.next : pending.old;
+  buffers = useNew ? pending.b : pending.a;
+  idx = clamp(idx, 0, Math.max(0, song.tracks.length - 1));
+  if (focus !== null) focus = track() ? idx : null;
+  head = Math.min(head, song.bars * 4);
+  paint();
+  if (resume || listen) play();
+}
+async function finish(keep) {
+  let p = pending;
+  audition(keep);
+  pending = null;
+  if (keep) {
+    before.push(p.old);
+    after = [];
+  }
+  song.chat.push({ me: false, text: keep ? 'Take kept.' : 'Edit discarded.' });
+  paint();
+  await persist();
+}
+async function send() {
+  if (locked()) return;
+  let q = $('prompt').value.trim();
+  if (!q) return;
+  if (!status[provider]) return providers();
+  let input = prompt(song, focus, q, +head.toFixed(2)),
+    target = focus;
+  waiting = true;
+  song.chat.push({ me: true, text: q });
+  $('prompt').value = '';
+  chat();
+  try {
+    const raw = await bridge('agent', input, { provider });
+    let plan = JSON.parse(
+      raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1),
+    );
+    let next = applyPlan(song, plan, target);
+    if (plan.edits.length) {
+      let b = await prepare(next);
+      song.chat.push({ me: false, text: plan.message });
+      next.chat = clone(song.chat);
+      let changed = next.tracks
+        .filter((t, i) => JSON.stringify(t) !== JSON.stringify(song.tracks[i]))
+        .map((t) => t.name);
+      pending = {
+        old: song,
+        next,
+        a: buffers,
+        b,
+        new: true,
+        summary: changed.length
+          ? 'Preview · ' +
+            changed.slice(0, 3).join(', ') +
+            (changed.length > 3 ? ' + ' + (changed.length - 3) : '')
+          : 'Song preview',
+      };
+      audition(true);
+    } else song.chat.push({ me: false, text: plan.message });
+  } catch (e) {
+    song.chat.push({
+      me: false,
+      text:
+        'No changes applied. ' +
+        (e.message || String(e)) +
+        ' Check the CLI sign-in or try a smaller edit.',
+    });
+    $('prompt').value = q;
+  } finally {
+    waiting = false;
+    chat();
+    if (!pending) await persist();
+  }
+}
+async function refreshAuth() {
+  for (const p of ['codex', 'claude'])
+    if (status[p]) {
+      try {
+        status[p + 'Auth'] = await bridge('auth', p);
+      } catch {
+        status[p + 'Auth'] = false;
+      }
+    }
+  chat();
+}
+async function providers() {
+  status = await bridge('status');
+  await refreshAuth();
+  menu(
+    'Choose an agent',
+    ['codex', 'claude'].flatMap((p) => [
+      [
+        (p === 'codex' ? 'Codex · GPT-6.3 Astra' : 'Claude Code') +
+          (status[p]
+            ? status[p + 'Auth']
+              ? '   ·   Signed in'
+              : '   ·   Check sign-in'
+            : '   ·   Install required'),
+        () => {
+          provider = p;
+          localStorage.provider = p;
+          chat();
+        },
+      ],
+      ...(status[p]
+        ? [
+            [
+              p === 'codex' ? 'Sign in to Codex…' : 'Sign in to Claude…',
+              () => bridge('login', p),
+            ],
+          ]
+        : []),
+    ]),
+    '<p>Uses your existing command-line sign-in. In Terminal, run <code>codex login</code> or <code>claude auth login</code> if needed.</p><p>Your request, layer names, score, audio statistics and recent chat go to the selected provider. Subscription limits apply.</p>',
+  );
+}
+function setup() {
+  for (let k of Object.keys(paths))
+    if ($(k)) $(k).innerHTML = icon(k, k === 'mark' ? 24 : 16) + $(k).innerHTML;
+  on('play', () => {
+    if (playing) {
+      halt();
+      paintTransport();
+    } else play();
+  });
+  on('cycle', () => {
+    cycle = !cycle;
+    if (playing) play();
+    paintTransport();
+  });
+  on('rewind', () => seek(cycle ? range()[0] : 0));
+  on('save', saveSong);
+  on('export', () =>
+    menu('Export audio', [
+      ['Stereo mix · WAV', () => bounce()],
+      [
+        'Note layers · MIDI',
+        async () => {
+          if (
+            !locked() &&
+            (await bridge('midi', encode(midiFile(song)), { name: song.title }))
+          )
+            toast('MIDI exported.');
+        },
+      ],
+      ...(track()
+        ? [[track().name + ' · isolated WAV', () => bounce(idx)]]
+        : []),
+    ]),
+  );
+  on('project', () =>
+    menu(song.title, [
+      [
+        'Rename…',
+        () =>
+          ask('Project name', song.title, (title) =>
+            edit((s) => (s.title = title)),
+          ),
+      ],
+      ['New session…', fresh],
+      ['Open project…', openSong],
+      ['Save as…', saveSong],
+    ]),
+  );
+  on('undo', () => historyStep(false));
+  on('redo', () => historyStep(true));
+  on('dock', toggleChat);
+  on('zoomout', () => {
+    zoom = Math.max(1, zoom / 2);
+    board();
+  });
+  on('zoomin', () => {
+    zoom = Math.min(16, zoom * 2);
+    board();
+  });
+  on('length', () =>
+    ask('Song length in bars', song.bars, (n) => edit((s) => (s.bars = +n))),
+  );
+  $('bpm').onchange = (e) =>
+    edit((s) => {
+      let old = s.bpm;
+      s.bpm = +e.target.value;
+      for (let t of s.tracks)
+        if (t.asset) {
+          t.period *= s.bpm / old;
+          t.rate *= s.bpm / old;
+        }
+    });
+  on('loops', browse);
+  on('import', () => addAudio());
+  on('add', newLayer);
+  for (let key of ['arrange', 'mix', 'full'])
+    on(key, () => {
+      view = key;
+      if (key === 'full') document.body.classList.remove('closed');
+      paint();
+    });
+  on('expand', () => $('full').click());
+  on('scope', () =>
+    menu('Agent focus', [
+      [
+        'Whole song',
+        () => {
+          focus = null;
+          chat();
+        },
+      ],
+      ...song.tracks.map((t, i) => [
+        t.name,
+        () => {
+          focus = i;
+          choose(i, 0, panel);
+        },
+      ]),
+    ]),
+  );
+  on('clear', () =>
+    menu('New conversation', [
+      ['Clear chat and keep song', () => edit((s) => (s.chat = []))],
+    ]),
+  );
+  on('send', send);
+  on('provider', providers);
+  on('close', () => $('modal').close());
+  $('prompt').onkeydown = (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      send();
+    }
+  };
+  document.onkeydown = (e) => {
+    if ($('modal').open || e.target.matches('input,textarea,select')) return;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      if (!e.repeat) $('play').click();
+    }
+    if (e.key === 'Escape') {
+      panel = '';
+      paint();
+    }
+  };
+  $('divider').onpointerdown = (e) => {
+    const d = $('divider');
+    d.setPointerCapture(e.pointerId);
+    d.onpointermove = (ev) =>
+      document.documentElement.style.setProperty(
+        '--chat',
+        clamp(innerWidth - ev.clientX, 305, Math.min(550, innerWidth - 640)) +
+          'px',
+      );
+    d.onpointerup = () => (d.onpointermove = null);
+  };
+  new ResizeObserver(() => {
+    if (view === 'arrange' && buffers.length === song.tracks.length) board();
+  }).observe($('board'));
+}
+async function start() {
+  let saved = await bridge('restore');
+  status = await bridge('status');
+  try {
+    if (saved) song = valid(JSON.parse(saved));
+    buffers = await prepare(song);
+  } catch (e) {
+    fail(e);
+    song = demo();
+    buffers = await prepare(song);
+  }
+  setup();
+  paint();
+  tick();
+  if (window.checking) await refreshAuth();
+  else refreshAuth();
+  if (window.checking) await testApp();
+}
+async function testApp() {
+  const wait = () => new Promise((resolve) => setTimeout(resolve, 350));
+  await wait();
+  await bridge('shot', 'studio');
+  choose(0, 0, 'Notes');
+  await wait();
+  await bridge('shot', 'editor');
+  let out = await render(song, buffers),
+    a = out.getChannelData(0),
+    peak = 0,
+    power = 0;
+  for (let sample of a) {
+    peak = Math.max(peak, Math.abs(sample));
+    power += sample * sample;
+  }
+  check(
+    peak > 0.1 && peak < 1.1 && wav(out).length === out.length * 4 + 44,
+    'Mix failure ' + peak,
+  );
+  const piano = await sound({ ...track(), voice: 'piano' }, song.bpm);
+  check(
+    piano.getChannelData(0).some((x) => Math.abs(x) > 0.001),
+    'Silent sampler',
+  );
+  play();
+  for (let attempt = 0; attempt < 12 && head === 0; attempt++) await wait();
+  check(head > 0, 'Playhead stopped: ' + ctx.state + ' ' + ctx.currentTime);
+  halt();
+  await edit((s) => (s.tracks[0].mute = true));
+  check(track().mute);
+  await historyStep(false);
+  check(!track().mute);
+  const muteTest = clone(song);
+  muteTest.tracks.forEach((t) => (t.mute = true));
+  const silent = await render(muteTest, buffers);
+  check(
+    !silent.getChannelData(0).some((x) => Math.abs(x) > 0.0001),
+    'Mute failed',
+  );
+  const soloTest = clone(song);
+  soloTest.tracks[1].solo = true;
+  const solo = await render(soloTest, buffers),
+    isolated = await render(song, buffers, 1);
+  const stem = isolated.getChannelData(0);
+  check(
+    solo.getChannelData(0).every((x, i) => Math.abs(x - stem[i]) < 0.0001),
+    'Solo differs from stem',
+  );
+  if (window.integration) {
+    const loops = await bridge('loops');
+    check(loops.length > 0, 'No installed Apple Loops');
+    const ref = await bridge(
+      'loop',
+      loops.find((x) => x.endsWith('/Afloat Beat.caf')) || loops[0],
+    );
+    const audio = await audioLayer(ref, 0),
+      session = blank();
+    session.tracks.push(audio);
+    const copy = valid(
+      JSON.parse(await bridge('roundtrip', JSON.stringify(session))),
+    );
+    check(
+      copy.tracks[0].asset !== ref.asset &&
+        (await sound(copy.tracks[0], 102)).length ===
+          (await sound(audio, 102)).length,
+      'Portable project failed',
+    );
+    const original = song;
+    await commit(copy);
+    idx = 0;
+    ci = 0;
+    panel = 'Sound';
+    chops();
+    $('cut3').click();
+    $('step0').click();
+    $('write').click();
+    while (busy) await wait();
+    check(
+      song.tracks.length === 2 &&
+        song.tracks[0].mute &&
+        song.tracks[1].clips[0][2] > 0,
+      'Chop write failed',
+    );
+    await commit(original);
+    idx = 0;
+    focus = null;
+    const stems = await bridge('split', ref.asset);
+    check(stems.length === 4, 'Stem count');
+    for (let file of stems)
+      check(
+        (await audioLayer(file, 0)).analysis.seconds === audio.analysis.seconds,
+        'Stem duration',
+      );
+    for (const cli of ['codex', 'claude']) {
+      provider = cli;
+      focus = idx = 1;
+      const old = track().gain;
+      $('prompt').value =
+        'Reduce just the gain to 0.42 and change nothing else.';
+      await send();
+      check(
+        pending && track().gain === 0.42,
+        cli + ' failed: ' + song.chat.at(-1).text,
+      );
+      audition(false);
+      check(track().gain === old);
+      audition(true);
+      await finish(true);
+      check(track().gain === 0.42);
+      await historyStep(false);
+      check(track().gain === old);
+    }
+    provider = 'codex';
+    focus = null;
+    $('prompt').value =
+      'Add one new pluck layer with a four beat phrase that answers the keys, only from bar 5 to 8. No other changes.';
+    await send();
+    check(
+      pending && song.tracks.length === 8 && song.tracks.at(-1).notes.length,
+      'Generation: ' + song.chat.at(-1).text,
+    );
+    await finish(false);
+    check(song.tracks.length === 7);
+    status.integration = {
+      loops: loops.length,
+      stems: stems.map((t) => t.name),
+      seconds: audio.analysis.seconds,
+      generation: true,
+    };
+  }
+  await bridge(
+    'finish',
+    'PASS ' +
+      JSON.stringify({
+        peak,
+        rms: Math.sqrt(power / a.length),
+        frames: a.length,
+        apple: piano.length,
+        status,
+        head,
+      }),
+  );
+}
+start().catch((e) =>
+  window.checking ? bridge('finish', 'FAIL ' + e + ' ' + e.stack) : fail(e),
+);

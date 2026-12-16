@@ -1,0 +1,39 @@
+# Inside Relay Studio
+
+A session is a JSON score. The Mac host owns file access, Apple’s sampler and the two command-line processes. A local WebKit view handles arrangement, chat and Web Audio. No localhost service is required.
+
+## One edit, end to end
+
+A layer stores one pattern and a list of regions. Beats are quarter notes, measured from zero. A region is `[start, length, sourceOffset]`. A note is `[beat, midiPitch, duration, velocity]`. A four-beat pattern can cover any number of bars.
+
+```json
+{
+  "message": "A short pickup into the next bar.",
+  "edits": [{
+    "track": "new",
+    "name": "Pickup",
+    "voice": "pluck",
+    "period": 4,
+    "notes": [[3, 68, 0.25, 0.48], [3.5, 72, 0.4, 0.65]],
+    "clips": [[16, 16, 0]],
+    "echo": 0.25
+  }]
+}
+```
+
+The app sends a bounded recent chat history with the current score. Codex runs in a temporary working directory with ephemeral, read-only execution, shell and multi-agent tools disabled and web search off. Claude runs in print mode with built-in tools disabled, an empty strict MCP configuration and session persistence off. See [Codex noninteractive mode](https://developers.openai.com/codex/noninteractive/) and [Claude Code headless mode](https://code.claude.com/docs/en/headless).
+
+The parser projects the proposal onto known musical fields, validates timing and ranges and enforces the focus index before creating audio buffers. Both versions are available during review. Discard restores the previous score. Keep records one undo step. The last committed take remains recoverable while auditioning.
+
+## Audio path
+
+1. Synth patterns render into deterministic PCM. Apple instruments render through [AVAudioUnitSampler](https://developer.apple.com/documentation/avfaudio/avaudiounitsampler) using [offline rendering](https://developer.apple.com/documentation/avfaudio/performing-offline-audio-processing). Audio files are converted by the system audio file converter.
+2. Source buffers feed fade envelopes, tone filters, waveshaping, gain, stereo panning, a feedback delay and a master dynamics compressor. The live and offline paths use the same graph builder. Mixdown ends at the song boundary.
+3. The optional separator loads safetensors weights into HTDemucs and overlap-adds windowed predictions. MIDI export writes a format 1 file at 480 ticks per quarter. Audio regions, reverse processing, plug-in state and effects do not transfer as MIDI.
+4. Source analysis estimates pulse by correlating onset energy, tests periodicity on short frames from the first 24 seconds and reports an energy contour over the file. Complex chords, tempo drift, silence and percussion can mislead these estimators.
+
+## Implementation choices
+
+[AudioKit](https://github.com/AudioKit/AudioKit) and [Tone.js](https://github.com/Tonejs/Tone.js) offer higher-level synthesis and scheduling. Direct Web Audio kept offline and live routing together, and AVFAudio covers the system bank. [JUCE](https://github.com/juce-framework/JUCE) and [Tracktion Engine](https://github.com/Tracktion/tracktion_engine) are broader frameworks with their own licensing and build requirements. None of those four frameworks is vendored or linked here. Demucs runs as an optional external environment.
+
+The app does not host arbitrary third-party Audio Units, load private Logic channel strips, record microphones, stream commercial catalogs or perform pitch-preserving time stretching. For those workflows export MIDI and audio to a full DAW. The MIT license covers this project's code. External software, weights, loops and recordings retain their respective terms.

@@ -1,0 +1,232 @@
+import Cocoa
+import UniformTypeIdentifiers
+import WebKit
+
+let testing = CommandLine.arguments.contains("--check")
+let autosave = support.appendingPathComponent("Session.json")
+let queue = DispatchQueue(label: "Studio.Files")
+final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply,
+  WKNavigationDelegate
+{
+  var window: NSWindow!
+  var web: WKWebView!
+  func applicationDidFinishLaunching(_ note: Notification) {
+    do { try fm.createDirectory(at: support, withIntermediateDirectories: true) } catch {
+      NSApp.presentError(error)
+      NSApp.terminate(nil)
+      return
+    }
+    NSApp.appearance = NSAppearance(named: .darkAqua)
+    let menu = NSMenu()
+    func section(_ title: String, _ items: [(String, String, String)]) {
+      let sub = NSMenu(title: title)
+      menu.addItem(withTitle: title, action: nil, keyEquivalent: "").submenu = sub
+      for (label, action, key) in items {
+        sub.addItem(withTitle: label, action: NSSelectorFromString(action), keyEquivalent: key)
+      }
+    }
+    section(
+      "Relay Studio",
+      [
+        ("About Relay Studio", "orderFrontStandardAboutPanel:", ""),
+        ("Hide Relay Studio", "hide:", "h"), ("Quit Relay Studio", "terminate:", "q"),
+      ])
+    section(
+      "File",
+      [
+        ("New Session", "newSession:", "n"), ("Open…", "openProject:", "o"),
+        ("Save As…", "saveProject:", "s"), ("Import Audio…", "importFile:", "i"),
+        ("Export Mix…", "bounce:", "e"), ("Close", "performClose:", "w"),
+      ])
+    section(
+      "Edit",
+      [
+        ("Undo", "back:", "z"), ("Redo", "forward:", "Z"), ("Cut", "cut:", "x"),
+        ("Copy", "copy:", "c"), ("Paste", "paste:", "v"), ("Select All", "selectAll:", "a"),
+      ])
+    section(
+      "View",
+      [
+        ("Toggle Chat", "toggleChat:", "j"), ("Minimize", "performMiniaturize:", "m"),
+        ("Full Screen", "toggleFullScreen:", "f"),
+      ])
+    NSApp.mainMenu = menu
+    let config = WKWebViewConfiguration()
+    config.mediaTypesRequiringUserActionForPlayback = []
+    config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "relay")
+    if testing {
+      config.websiteDataStore = .nonPersistent()
+      config.userContentController.addUserScript(
+        WKUserScript(
+          source: "window.checking=true;window.integration="
+            + (CommandLine.arguments.contains("--integration") ? "true" : "false"),
+          injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    }
+    web = WKWebView(frame: .zero, configuration: config)
+    web.navigationDelegate = self
+    web.underPageBackgroundColor = .black
+    let screen = NSScreen.main?.visibleFrame.size ?? NSSize(width: 1400, height: 880)
+    let size =
+      CommandLine.arguments.contains("--compact")
+      ? NSSize(width: 1000, height: 635)
+      : NSSize(width: min(1460, screen.width - 24), height: min(900, screen.height - 28))
+    window = NSWindow(
+      contentRect: NSRect(origin: .zero, size: size),
+      styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false
+    )
+    window.title = "Relay Studio"
+    window.titlebarAppearsTransparent = true
+    window.isReleasedWhenClosed = false
+    window.backgroundColor = NSColor(srgbRed: 0.055, green: 0.059, blue: 0.071, alpha: 1)
+    window.contentView = web
+    window.minSize = NSSize(width: 980, height: 630)
+    window.center()
+    if !testing { window.setFrameAutosaveName("RelayStudioMain") }
+    window.makeKeyAndOrderFront(nil)
+    NSApp.activate(ignoringOtherApps: true)
+    let root = Bundle.main.resourceURL!.appendingPathComponent("Web")
+    web.loadFileURL(root.appendingPathComponent("index.html"), allowingReadAccessTo: root)
+    if testing { DispatchQueue.main.asyncAfter(deadline: .now() + 420) { exit(2) } }
+  }
+  func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+  func applicationWillTerminate(_ n: Notification) { queue.sync {} }
+  func webView(
+    _ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+    decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+  ) {
+    decisionHandler(
+      action.request.url?.isFileURL == true && action.request.url?.lastPathComponent == "index.html"
+        && action.targetFrame?.isMainFrame == true ? .allow : .cancel)
+  }
+  func js(_ code: String) { web.evaluateJavaScript(code) }
+  @objc func newSession(_ s: Any) { js("fresh()") }
+  @objc func openProject(_ s: Any) { js("openSong()") }
+  @objc func saveProject(_ s: Any) { js("saveSong()") }
+  @objc func importFile(_ s: Any) { js("addAudio()") }
+  @objc func bounce(_ s: Any) { js("bounce()") }
+  @objc func back(_ s: Any) { js("historyStep(false)") }
+  @objc func forward(_ s: Any) { js("historyStep(true)") }
+  @objc func toggleChat(_ s: Any) { js("toggleChat()") }
+  func userContentController(
+    _ controller: WKUserContentController, didReceive message: WKScriptMessage,
+    replyHandler reply: @escaping (Any?, String?) -> Void
+  ) {
+    guard message.frameInfo.isMainFrame, let d = message.body as? Dict, let op = d["op"] as? String
+    else {
+      reply(nil, "Invalid request")
+      return
+    }
+    let value = d["value"] as? String ?? ""
+    if op == "login" {
+      guard ["codex", "claude"].contains(value),
+        let url = Bundle.main.url(
+          forResource: value == "codex" ? "Connect Codex" : "Connect Claude",
+          withExtension: "command")
+      else {
+        reply(nil, "Login unavailable")
+        return
+      }
+      reply(NSWorkspace.shared.open(url), nil)
+      return
+    }
+    var target: URL?
+    if op == "save" || op == "export" || op == "midi" {
+      let panel = NSSavePanel()
+      panel.nameFieldStringValue =
+        (d["name"] as? String ?? "Mix") + (op == "save" ? ".relay" : op == "midi" ? ".mid" : ".wav")
+      guard panel.runModal() == .OK else {
+        reply(false, nil)
+        return
+      }
+      target = panel.url
+    }
+    if op == "open" || op == "import" {
+      let panel = NSOpenPanel()
+      panel.allowedContentTypes =
+        op == "open" ? [UTType(filenameExtension: "relay") ?? .data] : [.audio]
+      guard panel.runModal() == .OK else {
+        reply(false, nil)
+        return
+      }
+      target = panel.url
+    }
+    if testing && op == "shot" {
+      let name = value == "editor" ? "editor" : "studio"
+      web.takeSnapshot(with: nil) { img, err in
+        if let data = img?.tiffRepresentation,
+          let png = NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])
+        {
+          do {
+            try png.write(
+              to: URL(fileURLWithPath: fm.currentDirectoryPath).appendingPathComponent(
+                "docs/" + name + ".png"))
+            reply(true, nil)
+          } catch { reply(nil, error.localizedDescription) }
+        } else {
+          reply(nil, "Snapshot failed")
+        }
+      }
+      return
+    }
+    if testing && op == "finish" {
+      try? fm.removeItem(at: support)
+      print(value)
+      exit(value.hasPrefix("PASS") ? 0 : 1)
+    }
+    let dest = target
+    let worker: DispatchQueue =
+      ["agent", "split", "instrument", "loops"].contains(op) ? .global(qos: .userInitiated) : queue
+    worker.async {
+      do {
+        let result: Any
+        switch op {
+        case "roundtrip" where testing:
+          let file = temp.appendingPathComponent(UUID().uuidString + ".relay")
+          defer { try? fm.removeItem(at: file) }
+          try archive(value, to: file)
+          result = try unpack(file)
+        case "restore":
+          result = testing ? "" : (try? String(contentsOf: autosave, encoding: .utf8)) ?? ""
+        case "autosave":
+          if !testing { try value.write(to: autosave, atomically: true, encoding: .utf8) }
+          result = true
+        case "auth":
+          let cli = binary(value)
+          guard ["codex", "claude"].contains(value), let cli else { throw Issue("CLI unavailable") }
+          _ = try run(
+            cli, value == "codex" ? ["login", "status"] : ["auth", "status"], timeout: 12)
+          result = true
+        case "status":
+          result = [
+            "codex": binary("codex") != nil, "claude": binary("claude") != nil,
+            "split": fm.isExecutableFile(atPath: appData.path + "/venv/bin/python"),
+          ]
+        case "agent": result = try agent(d["provider"] as? String ?? "", value)
+        case "instrument": result = try instrument(d)
+        case "loops": result = loops()
+        case "loop": result = try apple(value)
+        case "import": result = try importAudio(dest!)
+        case "read": result = try Data(contentsOf: asset(value)).base64EncodedString()
+        case "split": result = try split(value)
+        case "save":
+          try archive(value, to: dest!)
+          result = true
+        case "open": result = try unpack(dest!)
+        case "midi", "export":
+          guard let bytes = Data(base64Encoded: value),
+            bytes.starts(with: Data((op == "midi" ? "MThd" : "RIFF").utf8))
+          else { throw Issue("Invalid export") }
+          try bytes.write(to: dest!, options: .atomic)
+          result = true
+        default: throw Issue("Unsupported action")
+        }
+        DispatchQueue.main.async { reply(result, nil) }
+      } catch { DispatchQueue.main.async { reply(nil, error.localizedDescription) } }
+    }
+  }
+}
+let app = NSApplication.shared
+let delegate = Host()
+app.setActivationPolicy(.regular)
+app.delegate = delegate
+app.run()

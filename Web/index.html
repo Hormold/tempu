@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; media-src blob:"
+    />
+    <title>Relay Studio</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand"><span id="mark"></span>Relay Studio</div>
+      <i></i>
+      <button id="project" title="Project actions"></button>
+      <div class="transport">
+        <button id="rewind" title="Return to start"></button
+        ><button id="play" title="Play or pause · Space"></button
+        ><button id="cycle" title="Loop selected region or whole song"></button>
+        <div class="readout">
+          <b id="time">00:00.00</b><i></i
+          ><label
+            ><input
+              aria-label="Tempo"
+              type="number"
+              id="bpm"
+              min="40"
+              max="240"
+            />
+            BPM</label
+          ><i></i>4/4
+        </div>
+      </div>
+      <div class="right">
+        <button id="undo" title="Undo · ⌘Z"></button
+        ><button id="redo" title="Redo · ⇧⌘Z"></button><i></i
+        ><button id="save" title="Save project as · ⌘S"></button
+        ><button id="export" class="light">Export</button
+        ><button id="dock" title="Toggle chat · ⌘J"></button>
+      </div>
+    </header>
+    <main>
+      <section id="workspace">
+        <div class="bar">
+          <div class="switch">
+            <button id="arrange">Arrange</button><button id="mix">Mixer</button
+            ><button id="full">Chat</button>
+          </div>
+          <div class="right">
+            <button id="loops">Loops</button><button id="import">Import</button
+            ><button id="add">Layer</button>
+          </div>
+        </div>
+        <section id="board"></section>
+        <section id="detail"></section>
+        <footer>
+          <span id="summary"></span>
+          <div class="right">
+            <button id="length"></button><i></i
+            ><button id="zoomout" title="Zoom out">−</button
+            ><span id="zoom"></span
+            ><button id="zoomin" title="Zoom in">+</button>
+          </div>
+        </footer>
+      </section>
+      <div id="divider"></div>
+      <aside>
+        <div class="bar">
+          <strong>Studio chat</strong>
+          <div class="right">
+            <button id="expand" title="Expand chat"></button
+            ><button id="clear" title="New conversation"></button>
+          </div>
+        </div>
+        <div id="conversation"></div>
+        <div id="proposal"></div>
+        <div id="entry">
+          <button id="scope"></button>
+          <textarea
+            id="prompt"
+            rows="3"
+            aria-label="Message the agent"
+            placeholder="Describe what you want to hear…"
+          ></textarea>
+          <div class="row">
+            <button id="provider"></button
+            ><button id="send" title="Send · Return"></button>
+          </div>
+        </div>
+        <div id="privacy">Sends score and chat context · Audio stays local</div>
+      </aside>
+    </main>
+    <dialog id="modal">
+      <div class="row">
+        <h3 id="heading"></h3>
+        <button id="close">✕</button>
+      </div>
+      <div id="contents"></div>
+    </dialog>
+    <div id="toast" role="status"></div>
+    <script src="song.js"></script>
+    <script src="audio.js"></script>
+    <script src="midi.js"></script>
+    <script src="chops.js"></script>
+    <script src="ui.js"></script>
+    <script src="analysis.js"></script>
+    <script src="actions.js"></script>
+  </body>
+</html>
