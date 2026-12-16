@@ -104,3 +104,144 @@ test('analysis identifies A4, ignores silence and spaces transients', () => {
   assert.equal(e.onsetsSeconds.length, 2);
   assert.equal(e.sectionRms.length, 16);
 });
+
+const {
+  targets,
+  proposal,
+  productionPrompt,
+  referenceRequest,
+} = require('../Web/song.js');
+const {
+  trimRegion,
+  shiftRegions,
+  divide,
+  removeRegions,
+  touched,
+  quantizeNotes,
+  gainAt,
+  levelAt,
+} = require('../Web/regions.js');
+test('focus protects other layers and detaches only selected repetitions', () => {
+  const s = demo(),
+    scope = [
+      { track: 0, clip: 1 },
+      { track: 0, clip: 3 },
+      { track: 1, clip: null },
+    ];
+  const next = applyPlan(
+    s,
+    plan(
+      { track: 0, gain: 0.23 },
+      { track: 1, tone: 0.24 },
+      { track: 0, echo: 0.1 },
+    ),
+    scope,
+  );
+  assert.equal(next.tracks.length, 8);
+  assert.deepEqual(
+    next.tracks[0].clips.map((c) => c[0]),
+    [0, 32],
+  );
+  assert.deepEqual(
+    next.tracks[7].clips.map((c) => c[0]),
+    [16, 48],
+  );
+  assert.equal(next.tracks[7].gain, 0.23);
+  assert.equal(next.tracks[7].echo, 0.1);
+  assert.equal(next.tracks[1].tone, 0.24);
+  assert.deepEqual(next.tracks[2], s.tracks[2]);
+  assert.deepEqual(s, demo());
+  for (let edit of [
+    { track: 2 },
+    { track: 'song' },
+    { track: 'new' },
+    { track: 0, clips: [[15, 2, 0]] },
+    { track: 0, solo: true },
+  ])
+    assert.throws(() => applyPlan(s, plan(edit), scope));
+  assert.match(productionPrompt(s, scope, 'adjust these', 0), /track 0 clip 3/);
+});
+test('reference requests produce independent studies and leave previous take untouched', () => {
+  const q = 'recreate stronger by kanye west';
+  assert.equal(referenceRequest(q, null), true);
+  assert.equal(referenceRequest(q, [{ track: 0, clip: 0 }]), false);
+  const s = demo(),
+    p = plan(
+      { track: 'song', title: 'Study', bpm: 104 },
+      ...Array.from({ length: 5 }, () => ({
+        track: 'new',
+        notes: [[0, 44, 1, 0.4]],
+      })),
+    );
+  assert.equal(proposal(s, p, null, q).tracks.length, 5);
+  assert.doesNotMatch(productionPrompt(s, null, q, 0), /Violet Hour/);
+  assert.deepEqual(s, demo());
+});
+test('multi-lane marquee retains pre/post audio offsets, including speed and wrap', () => {
+  const s = demo();
+  s.tracks[0].rate = 1.5;
+  const { splits, next } = divide(
+    s,
+    targets(0).concat(targets(1)),
+    [18, 28],
+    true,
+  );
+  assert.equal(splits, 4);
+  assert.deepEqual(next, [
+    { track: 0, clip: 2 },
+    { track: 1, clip: 1 },
+  ]);
+  assert.deepEqual(s.tracks[0].clips.slice(1, 4), [
+    [16, 2, 0],
+    [18, 10, 3],
+    [28, 4, 2],
+  ]);
+  assert.deepEqual(trimRegion([10, 4, 0], 9, 14, s.tracks[0]), [9, 5, 14.5]);
+  valid(s);
+});
+test('group copy, move and removal preserve source clips', () => {
+  const s = demo(),
+    src = touched(s, [
+      { track: 0, clip: 0 },
+      { track: 1, clip: 0 },
+    ]);
+  const added = shiftRegions(s, src, 4, true);
+  shiftRegions(s, added, 2, false);
+  assert.deepEqual(
+    added.map((x) => s.tracks[x.track].clips[x.clip][0]),
+    [6, 22],
+  );
+  removeRegions(s, added);
+  assert.deepEqual(s, demo());
+});
+test('gain curves, fades and swing use beat units and validate bounds', () => {
+  const c = [0, 4, 0, 0.8, 1, 1];
+  assert.deepEqual(
+    [0, 0.5, 2, 3.5, 4].map((x) => gainAt(c, x)),
+    [0, 0.4, 0.8, 0.4, 0],
+  );
+  assert.equal(
+    levelAt(
+      [
+        [2, 1],
+        [4, 0],
+      ],
+      3,
+    ),
+    0.5,
+  );
+  assert.equal(levelAt([], 3), 1);
+  const s = demo();
+  s.tracks[0].clips = [c];
+  s.tracks[0].volume = [
+    [0, 0.5],
+    [4, 0.9],
+  ];
+  valid(s);
+  c[5] = 3;
+  assert.throws(() => valid(s));
+  assert.equal(
+    quantizeNotes([[0.46, 60, 1, 0.7]], 0.5, 4, 1, 0.16)[0][0],
+    0.58,
+  );
+});

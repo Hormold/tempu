@@ -182,6 +182,7 @@ function bindSlider(k, t, i) {
   };
 }
 function board() {
+  clearHover();
   const el = $('board'),
     y = el.scrollTop,
     x = el.scrollLeft;
@@ -224,22 +225,27 @@ ${song.tracks
     (
       t,
       i,
-    ) => `<div class="lane ${idx === i ? 'chosen' : ''} ${audible(t, song) ? '' : 'silent'}" style="--c:${palette[t.color]}">
+    ) => `<div class="lane ${targets(focus).some((x) => x.track === i) ? 'chosen' : ''} ${audible(t, song) ? '' : 'silent'}" style="--c:${palette[t.color]}">
 <div class="track" id="track${i}"><div class="trackTop"><span class="instrument">${icon(voiceIcon(t))}</span><span class="name">${esc(t.name)}</span><span class="number">${String(i + 1).padStart(2, '0')}</span></div>
 <div class="trackBottom">${buttons(t, i)}${slider('gain', t, i)}<span class="meter"><em id="meter${i}"></em></span></div></div>
-<div class="regions" id="lane${i}">${t.clips.map(([a, n], j) => `<div title="Drag to move · Drag right edge to trim · Click to edit" id="clip${i}_${j}" class="clip ${idx === i && ci === j ? 'selected' : ''}" style="left:${(a * bar) / 4}px;width:${Math.max(2, (n * bar) / 4 - 3)}px"><canvas></canvas><span>${esc(t.name)}</span><b></b></div>`).join('')}</div></div>`,
+<div class="regions" id="lane${i}">${t.clips.map(([a, n], j) => `<div title="Drag to move · Drag right edge to trim · Click to edit" id="clip${i}_${j}" class="clip ${selected(i, j) ? 'selected' : ''}" style="left:${(a * bar) / 4}px;width:${Math.max(2, (n * bar) / 4 - 3)}px"><canvas></canvas><span>${esc(t.name)}</span><em class="fadeIn"></em><em class="fadeOut"></em><b class="leftEdge"></b><b></b></div>`).join('')}</div></div>`,
   )
   .join('')}<div id="needle"></div></div>`;
     on('times', (e) =>
       seek(((e.clientX - $('times').getBoundingClientRect().left) * 4) / bar),
     );
     song.tracks.forEach((t, i) => {
+      wireTarget($('track' + i), i, null);
+      $('lane' + i).onpointerdown = (e) => {
+        if (e.target === $('lane' + i) && tool === 'marquee' && !locked())
+          marquee(e, i, bar);
+      };
       on('track' + i, (e) => {
         if (e.target.closest('button,input')) return;
-        choose(i, 0, 'Sound');
+        pick(i, null, e);
       });
       $('lane' + i).ondblclick = (e) => {
-        if (e.target !== $('lane' + i)) return;
+        if (tool !== 'pointer' || e.target !== $('lane' + i)) return;
         let a = Math.floor(e.offsetX / bar) * 4;
         ci = t.clips.length;
         idx = i;
@@ -250,38 +256,11 @@ ${song.tracks
       t.clips.forEach((c, j) => {
         const box = $('clip' + i + '_' + j);
         draw(box.firstChild, t, buffers[i], c);
-        box.onpointerdown = (e) => {
-          if (e.button !== 0) return;
-          const resize = e.target.tagName === 'B',
-            start = e.clientX;
-          let delta = 0;
-          box.setPointerCapture(e.pointerId);
-          box.onpointermove = (ev) => {
-            delta = Math.round(((ev.clientX - start) * 16) / bar) / 4;
-            if (resize) {
-              delta = clamp(delta, 0.25 - c[1], song.bars * 4 - c[0] - c[1]);
-              box.style.width = ((c[1] + delta) * bar) / 4 - 3 + 'px';
-            } else {
-              delta = clamp(
-                delta,
-                -c[0],
-                Math.max(0, song.bars * 4 - c[1]) - c[0],
-              );
-              box.style.left = ((c[0] + delta) * bar) / 4 + 'px';
-            }
-          };
-          box.onpointerup = () => {
-            box.onpointermove = null;
-            idx = i;
-            ci = j;
-            if (focus !== null) focus = i;
-            if (delta)
-              edit((s) => {
-                s.tracks[i].clips[j][resize ? 1 : 0] += delta;
-              });
-            else choose(i, j, 'Region');
-          };
-        };
+        box.style.setProperty('--in', ((c[4] ?? 0) * 100) / c[1] + '%');
+        box.style.setProperty('--out', ((c[5] ?? 0) * 100) / c[1] + '%');
+        if (c[3] === 0) box.classList.add('off');
+        wireTarget(box, i, j);
+        box.onpointerdown = (e) => dragRegion(e, i, j, bar);
       });
     });
   }
@@ -293,7 +272,7 @@ ${song.tracks
       bindSlider('pan', t, i);
       on('inspect' + i, () => {
         view = 'arrange';
-        choose(i, 0, 'Sound');
+        pick(i, null);
       });
     }
   });
@@ -305,7 +284,7 @@ function choose(i, j, p) {
   idx = i;
   ci = j;
   panel = p;
-  if (focus !== null) focus = i;
+
   if (cycle && playing) play();
   paint();
 }
@@ -319,10 +298,16 @@ function detail() {
   }
   if ((t.asset && panel === 'Notes') || (!c && panel === 'Region'))
     panel = 'Sound';
-  let tabs = ['Sound', ...(t.asset ? [] : ['Notes']), ...(c ? ['Region'] : [])];
-  el.innerHTML = `<div class="tabs"><strong class="name" style="color:${palette[t.color]}">${esc(t.name)}</strong><i></i>${tabs.map((p) => btn(p, p, p === panel ? 'active' : '')).join('')}<div class="right">${btn('target', icon('target', 14) + ' Focus', focus === idx ? 'active' : '')}${btn('more', '•••')}${btn('hide', icon('close'))}</div></div><div id="tools"></div>`;
+  let tabs = [
+    'Sound',
+    ...(t.asset ? [] : ['Notes']),
+    ...(c ? ['Region'] : []),
+    'Automation',
+  ];
+  el.innerHTML = `<div class="tabs"><strong class="name" style="color:${palette[t.color]}">${esc(t.name)}</strong><i></i>${tabs.map((p) => btn(p, p, p === panel ? 'active' : '')).join('')}<div class="right">${btn('target', icon('target', 14) + ' Ask', focus !== null ? 'active' : '')}${btn('more', '•••')}${btn('hide', icon('close'), '', 'Close inspector')}</div></div><div id="tools"></div>`;
   for (let p of tabs)
     on(p, () => {
+      if (p === 'Region' && selected(idx, null)) return pick(idx, ci);
       panel = p;
       paint();
     });
@@ -332,8 +317,9 @@ function detail() {
   });
   on('more', layerMenu);
   on('target', () => {
-    focus = focus === idx ? null : idx;
-    chat();
+    if (focus === null) pick(idx, panel === 'Region' ? ci : null);
+    document.body.classList.remove('closed');
+    $('prompt').focus();
   });
   if (panel === 'Sound') {
     let keys = [
@@ -369,49 +355,56 @@ function detail() {
   } else if (panel === 'Region') {
     $('tools').innerHTML =
       '<div class="cliptools">' +
-      ['Start', 'Beats', 'Offset']
+      ['Start', 'Beats', 'Offset', 'Gain', 'Fade in', 'Fade out']
         .map(
           (k, j) =>
-            `<label>${k} <input type="number" step=".25" value="${+c[j].toFixed(3)}" id="field${j}"></label>`,
+            `<label>${k} <input type="number" step=".25" value="${+(c[j] ?? (j === 3 ? 1 : 0)).toFixed(3)}" id="field${j}"></label>`,
         )
         .join('') +
       btn('split', 'Split here', 'outline') +
       btn('dup', 'Repeat', 'outline') +
       btn('remove', 'Delete') +
+      btn('isolate', 'Detach') +
       '</div>';
-    c.forEach((n, j) => {
-      if (j < 3)
-        $('field' + j).onchange = (e) =>
-          edit((s) => {
-            s.tracks[idx].clips[ci][j] = +e.target.value;
-            fit(s);
-          });
-    });
-    on('dup', () =>
-      edit((s) => {
-        s.tracks[idx].clips.push([c[0] + c[1], c[1], c[2]]);
-        fit(s);
-      }),
-    );
-    on('split', () => {
-      let d = head - c[0];
-      if (d <= 0 || d >= c[1])
-        return toast('Click the ruler inside this region first.');
-      edit((s) =>
-        s.tracks[idx].clips.splice(
-          ci,
-          1,
-          [c[0], d, c[2]],
-          [head, c[1] - d, (c[2] + d * t.rate) % t.period],
-        ),
-      );
-    });
-    on('remove', () => edit((s) => s.tracks[idx].clips.splice(ci, 1)));
-  } else roll(t);
+    for (let j = 0; j < 6; j++)
+      $('field' + j).onchange = (e) =>
+        edit((s) => {
+          const q = s.tracks[idx].clips[ci];
+          if (j > 2 && q.length === 3) q.push(1, 0, 0);
+          q[j] = +e.target.value;
+          fit(s);
+        });
+    on('dup', duplicateSelection);
+    on('split', () => cutAt([head]));
+    on('remove', () => removeSelected());
+    on('isolate', detach);
+  } else if (panel === 'Automation') automation(t);
+  else roll(t);
 }
 function roll(t) {
   $('tools').innerHTML =
-    '<div id="roll"><canvas id="grid" title="Click to add or remove · Drag to set length · Option-click to change velocity"></canvas></div>';
+    '<div class="noteTools"><button id="quantize">Quantize</button><button id="swing">Swing 58%</button><button id="downNote">− Semitone</button><button id="upNote">+ Semitone</button><span>Drag to move · Right edge to resize · ⌥ drag to copy</span></div><div id="roll"><canvas id="grid" title="Click to add or remove · Drag to set length · Option-click to change velocity"></canvas></div>';
+  for (const k of ['quantize', 'swing'])
+    on(k, () =>
+      edit(
+        (s) =>
+          (s.tracks[idx].notes = quantizeNotes(
+            t.notes,
+            k === 'swing' ? 0.5 : snap || 0.25,
+            t.period,
+            1,
+            k === 'swing' ? 0.16 : 0,
+          )),
+      ),
+    );
+  for (const k of ['downNote', 'upNote'])
+    on(k, () =>
+      edit((s) =>
+        s.tracks[idx].notes.forEach(
+          (n) => (n[1] = clamp(n[1] + (k === 'downNote' ? -1 : 1), 0, 127)),
+        ),
+      ),
+    );
   const el = $('grid'),
     w = Math.min(
       8100,
@@ -455,28 +448,37 @@ function roll(t) {
     if (e.offsetX < 44) return;
     let x = ((e.offsetX - 44) * t.period) / w,
       n = 127 - Math.floor(e.offsetY / 14),
-      a = Math.floor(x * 4) / 4;
+      a = clamp(snapBeat(x, e.ctrlKey), 0, t.period - 0.001);
     const j = t.notes.findIndex(([p, k, d]) => k === n && p <= x && p + d > x);
     el.setPointerCapture(e.pointerId);
     el.onpointerup = (end) => {
-      let length = Math.max(
-        0.25,
-        Math.round((((end.offsetX - 44) * t.period) / w - a) * 4) / 4,
-      );
+      const dx = ((end.clientX - e.clientX) * t.period) / w,
+        dy = Math.round((end.clientY - e.clientY) / 14);
+      let length = clamp(snapBeat(dx, end.ctrlKey), snap || 0.02, 128);
       const scroll = [$('roll').scrollLeft, $('roll').scrollTop];
       edit((s) => {
         let notes = s.tracks[idx].notes;
         if (j < 0) notes.push([a, n, Math.min(128, length), 0.72]);
-        else if (e.altKey)
-          notes[j][3] = notes[j][3] > 0.8 ? 0.3 : notes[j][3] + 0.2;
-        else if (Math.abs(end.clientX - e.clientX) > 4)
-          notes[j][2] = Math.min(128, length);
+        else if (Math.abs(end.clientX - e.clientX) > 3 || dy) {
+          const original = notes[j],
+            n = e.altKey ? original.slice() : original;
+          if (e.altKey) notes.push(n);
+          if (((original[0] + original[2] - x) * w) / t.period < 7 && !dy)
+            n[2] = clamp(snapBeat(original[2] + dx, end.ctrlKey), 0.01, 128);
+          else {
+            n[0] = clamp(snapBeat(n[0] + dx, end.ctrlKey), 0, t.period - 0.001);
+            n[1] = clamp(n[1] - dy, 0, 127);
+          }
+        } else if (e.altKey)
+          notes[j][3] =
+            notes[j][3] >= 0.8 ? 0.3 : Math.min(1, notes[j][3] + 0.2);
         else notes.splice(j, 1);
       }).then(() => $('roll')?.scrollTo(...scroll));
     };
   };
 }
 function paint() {
+  $('toolbar').hidden = view !== 'arrange';
   document.body.classList.toggle('focus', view === 'full');
   for (let key of ['full', 'mix', 'arrange'])
     $(key).classList.toggle('active', view === key);

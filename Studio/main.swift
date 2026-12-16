@@ -2,7 +2,8 @@ import Cocoa
 import UniformTypeIdentifiers
 import WebKit
 
-let testing = CommandLine.arguments.contains("--check")
+let rendering = CommandLine.arguments.count == 4 && CommandLine.arguments[1] == "--render"
+let testing = CommandLine.arguments.contains("--check") || rendering
 let autosave = support.appendingPathComponent("Session.json")
 let queue = DispatchQueue(label: "Studio.Files")
 final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply,
@@ -41,8 +42,10 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
     section(
       "Edit",
       [
-        ("Undo", "back:", "z"), ("Redo", "forward:", "Z"), ("Cut", "cut:", "x"),
-        ("Copy", "copy:", "c"), ("Paste", "paste:", "v"), ("Select All", "selectAll:", "a"),
+        ("Undo", "back:", "z"), ("Redo", "forward:", "Z"), ("Cut", "cutRegions:", "x"),
+        ("Copy", "copyRegions:", "c"), ("Paste", "pasteRegions:", "v"),
+        ("Select All", "selectRegions:", "a"),
+        ("Split at Playhead", "splitRegions:", "t"), ("Repeat Regions", "duplicateRegions:", "d"),
       ])
     section(
       "View",
@@ -58,7 +61,8 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
       config.websiteDataStore = .nonPersistent()
       config.userContentController.addUserScript(
         WKUserScript(
-          source: "window.checking=true;window.integration="
+          source: "window.rendering=" + (rendering ? "true" : "false")
+            + ";window.checking=true;window.integration="
             + (CommandLine.arguments.contains("--integration") ? "true" : "false"),
           injectionTime: .atDocumentStart, forMainFrameOnly: true))
     }
@@ -82,8 +86,10 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
     window.minSize = NSSize(width: 980, height: 630)
     window.center()
     if !testing { window.setFrameAutosaveName("RelayStudioMain") }
-    window.makeKeyAndOrderFront(nil)
-    NSApp.activate(ignoringOtherApps: true)
+    if !rendering {
+      window.makeKeyAndOrderFront(nil)
+      NSApp.activate(ignoringOtherApps: true)
+    }
     let root = Bundle.main.resourceURL!.appendingPathComponent("Web")
     web.loadFileURL(root.appendingPathComponent("index.html"), allowingReadAccessTo: root)
     if testing { DispatchQueue.main.asyncAfter(deadline: .now() + 420) { exit(2) } }
@@ -99,6 +105,23 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
         && action.targetFrame?.isMainFrame == true ? .allow : .cancel)
   }
   func js(_ code: String) { web.evaluateJavaScript(code) }
+  func routeEdit(_ command: String) {
+    web.evaluateJavaScript(
+      "document.activeElement.matches('input,textarea') || document.querySelector('dialog').open || Boolean(window.getSelection()?.toString())"
+    ) { result, _ in
+      if result as? Bool == true {
+        NSApp.sendAction(NSSelectorFromString(command + ":"), to: nil, from: self)
+      } else {
+        self.js("editCommand('" + command + "')")
+      }
+    }
+  }
+  @objc func copyRegions(_ s: Any) { routeEdit("copy") }
+  @objc func cutRegions(_ s: Any) { routeEdit("cut") }
+  @objc func pasteRegions(_ s: Any) { routeEdit("paste") }
+  @objc func selectRegions(_ s: Any) { routeEdit("selectAll") }
+  @objc func splitRegions(_ s: Any) { js("editCommand('split')") }
+  @objc func duplicateRegions(_ s: Any) { js("editCommand('repeat')") }
   @objc func newSession(_ s: Any) { js("fresh()") }
   @objc func openProject(_ s: Any) { js("openSong()") }
   @objc func saveProject(_ s: Any) { js("saveSong()") }
@@ -175,11 +198,20 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
     }
     let dest = target
     let worker: DispatchQueue =
-      ["agent", "split", "instrument", "loops"].contains(op) ? .global(qos: .userInitiated) : queue
+      ["agent", "split", "loops"].contains(op) ? .global(qos: .userInitiated) : queue
     worker.async {
       do {
         let result: Any
         switch op {
+        case "inputProject" where rendering:
+          result = try unpack(URL(fileURLWithPath: CommandLine.arguments[2]))
+        case "outputMix" where rendering:
+          let path = URL(fileURLWithPath: CommandLine.arguments[3])
+          guard path.pathExtension.lowercased() == "wav", let bytes = Data(base64Encoded: value),
+            bytes.starts(with: Data("RIFF".utf8))
+          else { throw Issue("Expected WAV output") }
+          try bytes.write(to: path, options: .withoutOverwriting)
+          result = true
         case "roundtrip" where testing:
           let file = temp.appendingPathComponent(UUID().uuidString + ".relay")
           defer { try? fm.removeItem(at: file) }
@@ -224,6 +256,11 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
       } catch { DispatchQueue.main.async { reply(nil, error.localizedDescription) } }
     }
   }
+}
+if testing {
+  UserDefaults.standard.setVolatileDomain(
+    ["ApplePersistenceIgnoreState": true, "NSQuitAlwaysKeepsWindows": false],
+    forName: UserDefaults.argumentDomain)
 }
 let app = NSApplication.shared
 let delegate = Host()

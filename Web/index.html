@@ -8,6 +8,7 @@
     />
     <title>Relay Studio</title>
     <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="studio.css" />
   </head>
   <body>
     <header>
@@ -52,10 +53,26 @@
             ><button id="add">Layer</button>
           </div>
         </div>
+        <div id="toolbar">
+          <div id="toolset"></div>
+          <button id="ops">Edit ▾</button><span id="contextHint"></span
+          ><label
+            >Snap
+            <select id="snap">
+              <option value="0">Off</option>
+              <option value="4">Bar</option>
+              <option value="1">Beat</option>
+              <option value=".5">1/8</option>
+              <option value=".3333333333333333">1/8 T</option>
+              <option selected value=".25">1/16</option>
+              <option value=".125">1/32</option>
+            </select></label
+          >
+        </div>
         <section id="board"></section>
         <section id="detail"></section>
         <footer>
-          <span id="summary"></span>
+          <span id="hoverInfo"></span><span id="summary"></span>
           <div class="right">
             <button id="length"></button><i></i
             ><button id="zoomout" title="Zoom out">−</button
@@ -76,7 +93,10 @@
         <div id="conversation"></div>
         <div id="proposal"></div>
         <div id="entry">
-          <button id="scope"></button>
+          <div class="row">
+            <button id="scope"></button><button id="clearFocus">Clear</button>
+          </div>
+          <div id="picks"></div>
           <textarea
             id="prompt"
             rows="3"
@@ -105,6 +125,9 @@
     <script src="chops.js"></script>
     <script src="ui.js"></script>
     <script src="analysis.js"></script>
+    <script src="regions.js"></script>
+    <script src="selection.js"></script>
+    <script src="tools.js"></script>
     <script src="actions.js"></script>
   </body>
 </html>

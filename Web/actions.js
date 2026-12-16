@@ -81,7 +81,24 @@ async function commit(next, previous = song, remember = true) {
     buffers = b;
     idx = clamp(idx, 0, Math.max(0, song.tracks.length - 1));
     ci = clamp(ci, 0, Math.max(0, (track()?.clips.length || 0) - 1));
-    if (focus !== null) focus = track() ? idx : null;
+    if (
+      !remember ||
+      previous.tracks.length !== song.tracks.length ||
+      targets(focus).some(
+        (x) =>
+          !song.tracks[x.track] ||
+          (x.clip !== null && !song.tracks[x.track].clips[x.clip]),
+      )
+    ) {
+      focus = null;
+      anchor = null;
+      if (!remember) panel = '';
+      else if (
+        song.tracks.length > previous.tracks.length &&
+        idx >= previous.tracks.length
+      )
+        focus = [{ track: idx, clip: null }];
+    }
     head = clamp(head, 0, song.bars * 4);
     paint();
     if (resume) play();
@@ -468,12 +485,12 @@ function chat() {
   const ideas =
     focus === null
       ? [
-          'Add a soft counter-melody',
+          'Recreate a song by title',
           'Give the drums more swing',
           'Break down this arrangement',
         ]
       : [
-          'Make this layer warmer',
+          'Warm up the selection',
           'Add a variation at the end',
           'Explain how this part works',
         ];
@@ -488,20 +505,24 @@ function chat() {
             '</div>',
         )
         .join('')
-    : `<div class="welcome"><div class="logo">${icon('mark', 30)}</div><h2>What are we making?</h2><p>${focus === null ? 'Work on the whole song or focus on one layer. Listen to each change before you keep it.' : 'Editing ' + esc(track()?.name) + '. Other layers stay untouched.'}</p>${ideas.map((v, i) => btn('idea' + i, icon(['loops', 'wave', 'star'][i], 15) + v, 'suggest')).join('')}</div>`;
+    : `<div class="welcome"><div class="aurora" aria-hidden="true">${sequence(45, (i) => '<b style="height:' + Math.round(6 + 47 * Math.pow(Math.sin(i * 0.205), 2) * (0.34 + 0.66 * Math.sin(i * 0.74) ** 2)) + 'px"></b>').join('')}</div><h2>${focus === null ? 'What are we making?' : 'Shape your selection'}</h2><p>${focus === null ? 'Describe a track or point to clips in the timeline. Preview the result before keeping it.' : 'Only the highlighted parts can change. The rest of the mix gives the agent context.'}</p>${ideas.map((v, i) => btn('idea' + i, icon(['loops', 'wave', 'star'][i], 16) + esc(v) + '<span>↗</span>', 'suggest')).join('')}</div>`;
   if (!song.chat.length)
     ideas.forEach((v, i) =>
       on('idea' + i, () => {
-        $('prompt').value = v;
+        $('prompt').value =
+          v === 'Recreate a song by title' ? 'Recreate [song] by [artist]' : v;
+        if (v === 'Recreate a song by title')
+          $('prompt').setSelectionRange(9, 15);
         $('prompt').focus();
       }),
     );
-  if (waiting) el.innerHTML += '<p>Working on the score…</p>';
+  if (waiting)
+    el.innerHTML +=
+      '<p class="progress" role="status">Building a preview with ' +
+      (provider === 'codex' ? 'Codex' : 'Claude') +
+      '…</p>';
   el.scrollTop = el.scrollHeight;
-  $('scope').innerHTML =
-    icon('target', 13) +
-    esc(focus === null ? 'Whole song' : track()?.name) +
-    icon('down', 12);
+  renderScope();
   $('provider').innerHTML =
     '<span style="color:' +
     (status[provider + 'Auth'] ? '#7bdead' : '#ffb987') +
@@ -527,11 +548,19 @@ function chat() {
 function audition(useNew, listen = false) {
   let resume = playing;
   halt();
+  if (listen && pending.start !== undefined) head = pending.start;
   pending.new = useNew;
   song = useNew ? pending.next : pending.old;
   buffers = useNew ? pending.b : pending.a;
   idx = clamp(idx, 0, Math.max(0, song.tracks.length - 1));
-  if (focus !== null) focus = track() ? idx : null;
+  focus = useNew ? pending.nextFocus : pending.oldFocus;
+  anchor = null;
+  if (pending.reference) {
+    head = 0;
+    cycle = false;
+    panel = '';
+    idx = ci = 0;
+  }
   head = Math.min(head, song.bars * 4);
   paint();
   if (resume || listen) play();
@@ -553,8 +582,25 @@ async function send() {
   let q = $('prompt').value.trim();
   if (!q) return;
   if (!status[provider]) return providers();
-  let input = prompt(song, focus, q, +head.toFixed(2)),
-    target = focus;
+  if (referenceRequest(q, null) && focus !== null) {
+    return menu(
+      'Start a song study?',
+      [
+        [
+          'Preview a new arrangement',
+          () => {
+            clearSelection();
+            send();
+          },
+        ],
+        ['Keep editing my selection', () => $('prompt').focus()],
+      ],
+      '<p>A title-based study creates an instrumental interpretation. You can discard it and return to this session.</p>',
+    );
+  }
+  let target = clone(focus),
+    input = productionPrompt(song, target, q, +head.toFixed(2)),
+    reference = referenceRequest(q, target);
   waiting = true;
   song.chat.push({ me: true, text: q });
   $('prompt').value = '';
@@ -564,7 +610,7 @@ async function send() {
     let plan = JSON.parse(
       raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1),
     );
-    let next = applyPlan(song, plan, target);
+    let next = proposal(song, plan, target, q);
     if (plan.edits.length) {
       let b = await prepare(next);
       song.chat.push({ me: false, text: plan.message });
@@ -572,14 +618,28 @@ async function send() {
       let changed = next.tracks
         .filter((t, i) => JSON.stringify(t) !== JSON.stringify(song.tracks[i]))
         .map((t) => t.name);
+      let nextFocus = target;
+      if (reference) nextFocus = null;
+      else if (next.tracks.length > song.tracks.length && target !== null) {
+        nextFocus = next.tracks
+          .slice(song.tracks.length)
+          .map((_, i) => ({ track: song.tracks.length + i, clip: null }));
+      }
       pending = {
+        oldFocus: target,
+        nextFocus,
+        reference,
+        start:
+          target !== null && regions().length
+            ? Math.min(...regions().map((x) => region(song, x)[0]))
+            : head,
         old: song,
         next,
         a: buffers,
         b,
         new: true,
         summary: changed.length
-          ? 'Preview · ' +
+          ? (reference ? 'Instrumental study · ' : 'Preview · ') +
             changed.slice(0, 3).join(', ') +
             (changed.length > 3 ? ' + ' + (changed.length - 3) : '')
           : 'Song preview',
@@ -594,7 +654,7 @@ async function send() {
         (e.message || String(e)) +
         ' Check the CLI sign-in or try a smaller edit.',
     });
-    $('prompt').value = q;
+    if (!$('prompt').value) $('prompt').value = q;
   } finally {
     waiting = false;
     chat();
@@ -646,6 +706,7 @@ async function providers() {
 function setup() {
   for (let k of Object.keys(paths))
     if ($(k)) $(k).innerHTML = icon(k, k === 'mark' ? 24 : 16) + $(k).innerHTML;
+  setupTools();
   on('play', () => {
     if (playing) {
       halt();
@@ -725,24 +786,8 @@ function setup() {
       paint();
     });
   on('expand', () => $('full').click());
-  on('scope', () =>
-    menu('Agent focus', [
-      [
-        'Whole song',
-        () => {
-          focus = null;
-          chat();
-        },
-      ],
-      ...song.tracks.map((t, i) => [
-        t.name,
-        () => {
-          focus = i;
-          choose(i, 0, panel);
-        },
-      ]),
-    ]),
-  );
+  on('scope', contextMenu);
+  on('clearFocus', clearSelection);
   on('clear', () =>
     menu('New conversation', [
       ['Clear chat and keep song', () => edit((s) => (s.chat = []))],
@@ -759,13 +804,14 @@ function setup() {
   };
   document.onkeydown = (e) => {
     if ($('modal').open || e.target.matches('input,textarea,select')) return;
+    if (view === 'arrange' && toolKey(e)) return;
     if (e.code === 'Space') {
       e.preventDefault();
       if (!e.repeat) $('play').click();
     }
     if (e.key === 'Escape') {
-      panel = '';
-      paint();
+      chooseTool('pointer');
+      clearSelection();
     }
   };
   $('divider').onpointerdown = (e) => {
@@ -784,6 +830,13 @@ function setup() {
   }).observe($('board'));
 }
 async function start() {
+  if (window.rendering) {
+    const project = valid(JSON.parse(await bridge('inputProject')));
+    const mix = await render(project, await prepare(project));
+    await bridge('outputMix', encode(wav(mix)));
+    await bridge('finish', 'PASS ' + mix.length + ' stereo frames');
+    return;
+  }
   let saved = await bridge('restore');
   status = await bridge('status');
   try {
@@ -805,9 +858,22 @@ async function testApp() {
   const wait = () => new Promise((resolve) => setTimeout(resolve, 350));
   await wait();
   await bridge('shot', 'studio');
-  choose(0, 0, 'Notes');
+  pick(0, null);
+  pick(1, null, { metaKey: true });
+  check(
+    targets(focus).length === 2 && $('picks').children.length === 2,
+    'Layer selection',
+  );
+  pick(0, 1);
+  pick(1, 1, { shiftKey: true });
+  check(targets(focus).length === 4, 'Clip range');
+  clearSelection();
+  pick(0, null);
+  $('Notes').click();
   await wait();
   await bridge('shot', 'editor');
+  clearSelection();
+  idx = ci = 0;
   let out = await render(song, buffers),
     a = out.getChannelData(0),
     peak = 0,
@@ -820,7 +886,16 @@ async function testApp() {
     peak > 0.1 && peak < 1.1 && wav(out).length === out.length * 4 + 44,
     'Mix failure ' + peak,
   );
-  const piano = await sound({ ...track(), voice: 'piano' }, song.bpm);
+  const [piano, reed, strings] = await Promise.all(
+    ['piano', 'reed', 'strings'].map((voice) =>
+      sound({ ...track(), voice }, song.bpm),
+    ),
+  );
+  for (const instrument of [reed, strings])
+    check(
+      instrument.getChannelData(0).some((x) => Math.abs(x) > 0.001),
+      'Silent multi-instrument render',
+    );
   check(
     piano.getChannelData(0).some((x) => Math.abs(x) > 0.001),
     'Silent sampler',
@@ -839,6 +914,16 @@ async function testApp() {
   check(
     !silent.getChannelData(0).some((x) => Math.abs(x) > 0.0001),
     'Mute failed',
+  );
+  const automationTest = clone(song);
+  automationTest.tracks[0].volume = [
+    [0, 0],
+    [16, 0],
+  ];
+  const automated = await render(automationTest, buffers, 0);
+  check(
+    !automated.getChannelData(0).some((x) => Math.abs(x) > 0.0001),
+    'Automation ignored',
   );
   const soloTest = clone(song);
   soloTest.tracks[1].solo = true;
@@ -913,6 +998,22 @@ async function testApp() {
       await historyStep(false);
       check(track().gain === old);
     }
+    provider = 'codex';
+    pick(0, 1);
+    pick(1, 0, { metaKey: true });
+    $('prompt').value =
+      'Set the gain to 0.37 on both selected clips only. Do not change any other field.';
+    await send();
+    check(
+      pending &&
+        song.tracks.length === 9 &&
+        song.tracks
+          .slice(7)
+          .every((t) => t.gain === 0.37 && t.clips.length === 1),
+      'Multi-clip focus: ' + song.chat.at(-1).text,
+    );
+    await finish(false);
+    clearSelection();
     provider = 'codex';
     focus = null;
     $('prompt').value =

@@ -9,11 +9,19 @@ Built by [Ethan](https://x.com/ethanplusai) · [MIT](LICENSE) · macOS · Local 
 ## Try it in a minute
 
 1. Press **Space** to hear *Violet Hour*, an original 102 BPM session. The drums enter in stages. Listen for the answer in bar nine.
-2. Click **Sub glide**, then **Focus**. Type *“Leave holes before the kick, soften the top end and add a pickup into bar nine.”*
+2. Click **Sub glide**. Its name appears above the composer. Type *“Leave holes before the kick, soften the top end and add a pickup into bar nine.”*
 3. Press play. Switch between **Hear original** and **Hear edit**. Keep the take or discard it. You can undo a kept take.
 4. Choose **Whole song** and ask for a new part. Try *“Write a four-bar electric piano answer in F minor. Put it in bars 5–8, leave bar 8 almost empty.”*
 
-The agent proposes edits to the score. The app checks the layer boundary and renders the notes locally. Changes to another layer or the tempo fail as a unit while Focus is on.
+The agent proposes edits to the score. The app checks the layer boundary and renders the notes locally. Changes to another layer or the tempo fail as a unit while a selection is active.
+
+## Point at the part you mean
+
+Click a layer name to select the whole part. Click a clip to select just one passage. **⌘ click** adds or removes individual targets. **Shift-click** extends a range across layers and time. Hover for the layer and bar range. Press Escape or click Clear to return to the whole song.
+
+Try selecting just the kick and bass in bars five through eight. Ask *“Shorten the bass whenever the kick lands, then give the last beat a pickup.”* If the pattern repeats elsewhere, Relay creates a separate take for the selected clips. You can switch back and forth before keeping it.
+
+For a new instrumental study, type *“Recreate [title] by [artist]”*. The agent interprets the reference from its knowledge and builds independent parts in a fresh preview. Estimates of key, rhythm and instrumentation can differ by provider. No recording is fetched. Keep commits the study to your session, Discard brings back the previous song. For a closer comparison, import a recording you can use and inspect its stems.
 
 ## Build on a Mac
 
@@ -36,12 +44,25 @@ For chat, install [Codex CLI](https://developers.openai.com/codex/cli/) or [Clau
 | --- | --- |
 | Sketch an arrangement | Open the project menu → New session. Start blank or load the demo. Change BPM in the transport and bar count at the bottom. |
 | Shape a sound | Click a layer. Choose a synth or an Apple sampler preset. Adjust tone, gain, pan, drive, echo and speed. Synths also expose attack and release. |
-| Edit a pattern | Open Notes. Click to write or remove, drag to set duration, Option-click to cycle velocity. Regions on one layer share a pattern. Duplicate the layer for independent variations. |
-| Arrange regions | Drag to move, drag the right edge to trim, or double-click empty lane space to place a region. Click the ruler to seek. Click a region to set its offset, split, repeat or delete it. |
+| Edit a pattern | Open Notes. Click to write or remove. Drag a note to move it or its right edge to resize. Option-drag copies. Option-click cycles velocity. Quantize, swing and transpose apply to the pattern. Regions on one layer share a pattern. Duplicate the layer for independent variations. |
+| Arrange regions | Drag to move, drag either edge to trim, or double-click empty lane space to place a region. Click the ruler to seek. Click a region to set its offset, split, repeat or delete it. |
 | Loop a passage | Select a region and turn on the loop button. The whole mix cycles over that selection. |
 | Flip a sample | Import an audio file. Click its layer → Sound → Slice. Drag over the waveform, audition A–H and write a two-bar sequence. Adding the cuts mutes the original. |
 | Study a recording | In the layer’s ••• menu, try Extract notes for a rough melody sketch, or Separate into four stems when configured. |
 | Take it further | Export stereo or isolated 16-bit 44.1 kHz WAV, or a multitrack MIDI file with timing, velocity and tempo. MIDI carries the notes. Use WAV to preserve the sound. |
+
+### Editing at speed
+
+| Tool | Gesture |
+| --- | --- |
+| Pointer · V | Move a group, Option-drag a copy, trim from either edge. Left/right arrows nudge by the Snap setting. Hold Control while dragging to bypass snapping. |
+| Marquee · R | Drag through a passage across one or more lanes. Relay cuts both edges and selects the middle. Ask the agent about it, move it, delete it or loop it. Undo restores the original cuts. |
+| Scissors · T | Click at the cut point. ⌘T splits selected layers or clips at the playhead. For imported audio, Edit → Slice at transients uses the first detected attacks in the source. |
+| Fade · F | Drag from the left or right half to set the corresponding fade length. Enter exact beat lengths and clip gain in Region. |
+| Eraser · E | Click to remove a clip. Delete removes the current region selection. |
+| Automation | Click a layer, open Automation, add points and drag to draw a volume curve across the song. Option-click removes a point. |
+
+**⌘C / ⌘X / ⌘V** copy, cut and paste regions on their source lanes. **⌘D** repeats a selection. The Edit menu beside the tools also joins continuous clips, mutes regions and separates a selection into an independent layer. Use **Detach** before changing notes if only one repetition should change.
 
 ![Piano roll showing the chord voicing in Glass keys under the arrangement](docs/editor.png)
 

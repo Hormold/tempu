@@ -4,7 +4,7 @@ A session is a JSON score. The Mac host owns file access, Apple’s sampler and 
 
 ## One edit, end to end
 
-A layer stores one pattern and a list of regions. Beats are quarter notes, measured from zero. A region is `[start, length, sourceOffset]`. A note is `[beat, midiPitch, duration, velocity]`. A four-beat pattern can cover any number of bars.
+A layer stores one pattern and a list of regions. Beats are quarter notes, measured from zero. A region is `[start, length, sourceOffset]` with optional trailing `gain, fadeIn, fadeOut` in that order. Fades use beats. Layer volume automation interpolates between sorted `[songBeat, multiplier]` pairs. A note is `[beat, midiPitch, duration, velocity]`. A four-beat pattern can cover any number of bars.
 
 ```json
 {
@@ -23,7 +23,7 @@ A layer stores one pattern and a list of regions. Beats are quarter notes, measu
 
 The app sends a bounded recent chat history with the current score. Codex runs in a temporary working directory with ephemeral, read-only execution, shell and multi-agent tools disabled and web search off. Claude runs in print mode with built-in tools disabled, an empty strict MCP configuration and session persistence off. See [Codex noninteractive mode](https://developers.openai.com/codex/noninteractive/) and [Claude Code headless mode](https://code.claude.com/docs/en/headless).
 
-The parser projects the proposal onto known musical fields, validates timing and ranges and enforces the focus index before creating audio buffers. Both versions are available during review. Discard restores the previous score. Keep records one undo step. The last committed take remains recoverable while auditioning.
+The parser projects the proposal onto known musical fields, validates timing and ranges and enforces selected track indices and clip boundaries before creating audio buffers. An edit targeting one repetition is routed to a separate layer with only the selected time intervals. Both versions are available during review. Discard restores the previous score. Keep records one undo step. The last committed take remains recoverable while auditioning.
 
 ## Audio path
 

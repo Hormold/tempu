@@ -176,8 +176,19 @@ function graph(context, s, bufs, from, to, when, only = -1) {
           (j) => Math.tanh((j / 512 - 1) * amount) / Math.tanh(amount),
         ),
       );
+    const volume = context.createGain();
+    volume.gain.setValueAtTime(levelAt(t.volume, from), when);
+    for (const [a, v] of t.volume || [])
+      if (a > from && a <= to)
+        volume.gain.linearRampToValueAtTime(v, when + (a - from) * beat);
+    if (t.volume?.length)
+      volume.gain.linearRampToValueAtTime(
+        levelAt(t.volume, to),
+        when + (to - from) * beat,
+      );
     filter
       .connect(shape)
+      .connect(volume)
       .connect(gain)
       .connect(pan)
       .connect(meter)
@@ -190,7 +201,8 @@ function graph(context, s, bufs, from, to, when, only = -1) {
     filter.frequency.value = 120 * Math.pow(160, t.tone);
     send.gain.value = t.echo;
     let sources = [];
-    for (const [start, length, offset] of t.clips) {
+    for (const c of t.clips) {
+      const [start, length, offset, level = 1, fadeIn = 0, fadeOut = 0] = c;
       let a = Math.max(start, from),
         z = Math.min(start + length, to);
       if (z <= a) continue;
@@ -201,12 +213,22 @@ function graph(context, s, bufs, from, to, when, only = -1) {
       src.buffer = bufs[i];
       src.loop = true;
       src.playbackRate.value = t.rate;
+      const rampIn = Math.min((end - begin) / 3, 0.003),
+        rampOut = Math.min((end - begin) / 3, 0.006);
       gate.gain.setValueAtTime(0, begin);
-      gate.gain.linearRampToValueAtTime(
-        1,
-        begin + Math.min(0.003, (end - begin) / 3),
-      );
-      gate.gain.setValueAtTime(1, end - Math.min(0.006, (end - begin) / 3));
+      const points = [
+        begin + rampIn,
+        when + (start + fadeIn - from) * beat,
+        when + (start + length - fadeOut - from) * beat,
+        end - rampOut,
+      ]
+        .filter((x) => x >= begin + rampIn && x <= end - rampOut)
+        .sort((a, b) => a - b);
+      for (const p of points)
+        gate.gain.linearRampToValueAtTime(
+          gainAt(c, (p - when) / beat + from - start),
+          p,
+        );
       gate.gain.linearRampToValueAtTime(0, end);
       src.connect(gate).connect(filter);
       src.start(
@@ -252,7 +274,14 @@ function halt() {
   playing = false;
 }
 function range() {
-  return cycle && selectedClip()
+  if (cycle && focus !== null && regions().length) {
+    const clips = regions().map((x) => region(song, x));
+    return [
+      Math.min(...clips.map((c) => c[0])),
+      Math.min(song.bars * 4, Math.max(...clips.map((c) => c[0] + c[1]))),
+    ];
+  }
+  return cycle && panel && selectedClip()
     ? [
         selectedClip()[0],
         Math.min(song.bars * 4, selectedClip()[0] + selectedClip()[1]),
