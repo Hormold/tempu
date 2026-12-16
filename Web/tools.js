@@ -123,8 +123,10 @@ function joinSelected() {
     first = region(s, items[0]).slice();
   for (const x of items.slice(1)) {
     const c = region(s, x),
-      offset = (first[2] + first[1] * t.rate) % t.period;
+      offset = (first[2] + first[1] * clipSpeed(t, first)) % t.period;
     if (
+      first[6] !== c[6] ||
+      first[7] !== c[7] ||
       Math.abs(first[0] + first[1] - c[0]) > 0.0001 ||
       Math.min(
         Math.abs(offset - c[2]),

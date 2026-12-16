@@ -1,11 +1,14 @@
 // Region fields are start, length, source offset, then optional gain, fade in and fade out.
+function clipSpeed(t, c) {
+  return t.rate * 2 ** ((c[6] ?? 0) / 12);
+}
 function trimRegion(c, start, end, t) {
   const delta = start - c[0],
     length = end - start;
   const next = [
     start,
     length,
-    (((c[2] + delta * t.rate) % t.period) + t.period) % t.period,
+    (((c[2] + delta * clipSpeed(t, c)) % t.period) + t.period) % t.period,
   ];
   if (c.length > 3)
     next.push(
@@ -13,6 +16,7 @@ function trimRegion(c, start, end, t) {
       Math.min(length / 2, Math.max(0, c[4] - Math.max(0, delta))),
       Math.min(length / 2, Math.max(0, c[5] - Math.max(0, c[0] + c[1] - end))),
     );
+  if (c.length === 8) next.push(c[6], c[7]);
   return next;
 }
 function divide(s, items, points, inside = false) {

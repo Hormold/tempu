@@ -45,8 +45,7 @@
       <section id="workspace">
         <div class="bar">
           <div class="switch">
-            <button id="arrange">Arrange</button><button id="mix">Mixer</button
-            ><button id="full">Chat</button>
+            <button id="arrange">Arrange</button><button id="mix">Mixer</button>
           </div>
           <div class="right">
             <button id="loops">Loops</button><button id="import">Import</button
@@ -86,17 +85,19 @@
         <div class="bar">
           <strong>Studio chat</strong>
           <div class="right">
-            <button id="expand" title="Expand chat"></button
+            <button id="refs" title="Reference recordings and studies">
+              References</button
             ><button id="clear" title="New conversation"></button>
           </div>
         </div>
         <div id="conversation"></div>
+        <div id="studyLink"></div>
         <div id="proposal"></div>
         <div id="entry">
-          <div class="row">
-            <button id="scope"></button><button id="clearFocus">Clear</button>
+          <div class="pickRow" hidden id="pickRow">
+            <div id="picks"></div>
+            <button id="clearFocus">Clear</button>
           </div>
-          <div id="picks"></div>
           <textarea
             id="prompt"
             rows="3"
@@ -108,13 +109,15 @@
             ><button id="send" title="Send · Return"></button>
           </div>
         </div>
-        <div id="privacy">Sends score and chat context · Audio stays local</div>
+        <div id="privacy">
+          Score & chat sent · Artist search online · Audio local
+        </div>
       </aside>
     </main>
-    <dialog id="modal">
+    <dialog id="modal" aria-labelledby="heading">
       <div class="row">
         <h3 id="heading"></h3>
-        <button id="close">✕</button>
+        <button id="close" aria-label="Close dialog" title="Close"></button>
       </div>
       <div id="contents"></div>
     </dialog>
@@ -128,6 +131,9 @@
     <script src="regions.js"></script>
     <script src="selection.js"></script>
     <script src="tools.js"></script>
+    <script src="designer.js"></script>
+    <script src="export.js"></script>
+    <script src="research.js"></script>
     <script src="actions.js"></script>
   </body>
 </html>

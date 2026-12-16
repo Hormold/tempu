@@ -1,3 +1,4 @@
+import AVFoundation
 import Cocoa
 import UniformTypeIdentifiers
 import WebKit
@@ -10,6 +11,7 @@ let queue = DispatchQueue(label: "Studio.Files")
 final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply,
   WKNavigationDelegate
 {
+  var stemDestination: (String, URL)?
   var window: NSWindow!
   var web: WKWebView!
   func applicationDidFinishLaunching(_ note: Notification) {
@@ -127,7 +129,7 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
   @objc func openProject(_ s: Any) { js("openSong()") }
   @objc func saveProject(_ s: Any) { js("saveSong()") }
   @objc func importFile(_ s: Any) { js("addAudio()") }
-  @objc func bounce(_ s: Any) { js("bounce()") }
+  @objc func bounce(_ s: Any) { js("exportStudio()") }
   @objc func back(_ s: Any) { js("historyStep(false)") }
   @objc func forward(_ s: Any) { js("historyStep(true)") }
   @objc func toggleChat(_ s: Any) { js("toggleChat()") }
@@ -153,11 +155,77 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
       reply(NSWorkspace.shared.open(url), nil)
       return
     }
+    if op == "citation" {
+      guard let link = URL(string: value), link.scheme == "https", link.host != nil,
+        link.user == nil, link.password == nil
+      else {
+        reply(nil, "Invalid citation")
+        return
+      }
+      reply(NSWorkspace.shared.open(link), nil)
+      return
+    }
+    if op == "references" {
+      let panel = NSOpenPanel()
+      panel.allowedContentTypes = [.audio]
+      panel.allowsMultipleSelection = true
+      guard panel.runModal() == .OK else {
+        reply(false, nil)
+        return
+      }
+      let urls = panel.urls
+      guard urls.count <= 4 else {
+        reply(nil, "Choose up to four references together.")
+        return
+      }
+      queue.async {
+        do {
+          let refs = try urls.map { try importAudio($0) }
+          DispatchQueue.main.async { reply(refs, nil) }
+        } catch { DispatchQueue.main.async { reply(nil, error.localizedDescription) } }
+      }
+      return
+    }
     var target: URL?
-    if op == "save" || op == "export" || op == "midi" {
+    if testing && op == "stemFolder" {
+      stemDestination = ("test", support)
+      reply("test", nil)
+      return
+    }
+    if op == "stemFolder" {
+      let panel = NSOpenPanel()
+      panel.canChooseFiles = false
+      panel.canChooseDirectories = true
+      panel.canCreateDirectories = true
+      panel.prompt = "Export stems here"
+      guard panel.runModal() == .OK, let parent = panel.url else {
+        reply(false, nil)
+        return
+      }
+      let token = UUID().uuidString
+      let folder = parent.appendingPathComponent(
+        safeTitle(value) + " · Stems " + String(token.prefix(5)))
+      do {
+        try fm.createDirectory(at: folder, withIntermediateDirectories: false)
+        stemDestination = (token, folder)
+        reply(token, nil)
+      } catch { reply(nil, error.localizedDescription) }
+      return
+    }
+    if op == "stemFile" {
+      guard let (id, folder) = stemDestination, id == d["token"] as? String else {
+        reply(nil, "Choose a destination first.")
+        return
+      }
+      target = folder.appendingPathComponent(safeTitle(d["name"] as? String ?? "Stem") + ".wav")
+    }
+    if testing && (op == "export" || op == "midi") {
+      target = support.appendingPathComponent("bounce." + (op == "midi" ? "mid" : "wav"))
+    } else if op == "save" || op == "export" || op == "midi" {
       let panel = NSSavePanel()
       panel.nameFieldStringValue =
-        (d["name"] as? String ?? "Mix") + (op == "save" ? ".relay" : op == "midi" ? ".mid" : ".wav")
+        safeTitle(d["name"] as? String ?? "Mix")
+        + (op == "save" ? ".relay" : op == "midi" ? ".mid" : ".wav")
       guard panel.runModal() == .OK else {
         reply(false, nil)
         return
@@ -175,7 +243,7 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
       target = panel.url
     }
     if testing && op == "shot" {
-      let name = value == "editor" ? "editor" : "studio"
+      let name = ["editor", "export", "sound", "sampler"].contains(value) ? value : "studio"
       web.takeSnapshot(with: nil) { img, err in
         if let data = img?.tiffRepresentation,
           let png = NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])
@@ -199,11 +267,20 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
     }
     let dest = target
     let worker: DispatchQueue =
-      ["agent", "split", "loops"].contains(op) ? .global(qos: .userInitiated) : queue
+      ["agent", "research", "split", "loops"].contains(op) ? .global(qos: .userInitiated) : queue
     worker.async {
       do {
         let result: Any
         switch op {
+        case "inspectExports" where testing:
+          let files = try fm.contentsOfDirectory(at: support, includingPropertiesForKeys: nil)
+          let waves = files.filter { $0.pathExtension == "wav" }
+          let readable = try waves.map { try AVAudioFile(forReading: $0) }
+          result = [
+            "files": waves.count, "midi": files.contains { $0.pathExtension == "mid" },
+            "lengths": readable.map { Int($0.length) },
+            "rates": readable.map { $0.processingFormat.sampleRate },
+          ]
         case "inputProject" where rendering:
           result = try unpack(URL(fileURLWithPath: CommandLine.arguments[2]))
         case "outputMix" where rendering:
@@ -234,6 +311,7 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
             "codex": binary("codex") != nil, "claude": binary("claude") != nil,
             "split": fm.isExecutableFile(atPath: appData.path + "/venv/bin/python"),
           ]
+        case "research": result = try agent(d["provider"] as? String ?? "", value, research: true)
         case "agent": result = try agent(d["provider"] as? String ?? "", value)
         case "instrument": result = try instrument(d)
         case "loops": result = loops()
@@ -245,11 +323,11 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
           try archive(value, to: dest!)
           result = true
         case "open": result = try unpack(dest!)
-        case "midi", "export":
+        case "midi", "export", "stemFile":
           guard let bytes = Data(base64Encoded: value),
             bytes.starts(with: Data((op == "midi" ? "MThd" : "RIFF").utf8))
           else { throw Issue("Invalid export") }
-          try bytes.write(to: dest!, options: .atomic)
+          try bytes.write(to: dest!, options: op == "stemFile" ? .withoutOverwriting : .atomic)
           result = true
         default: throw Issue("Unsupported action")
         }

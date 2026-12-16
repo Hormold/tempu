@@ -66,11 +66,11 @@ func run(_ path: String, _ args: [String], input: String = "", timeout: Double =
   }
   return output
 }
-func agent(_ name: String, _ prompt: String) throws -> String {
+func agent(_ name: String, _ prompt: String, research: Bool = false) throws -> String {
   guard ["claude", "codex"].contains(name), let path = binary(name) else {
     throw Issue("Install this CLI and sign in in Terminal.")
   }
-  let args =
+  var args =
     name == "codex"
     ? [
       "exec", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--skip-git-repo-check",
@@ -81,7 +81,45 @@ func agent(_ name: String, _ prompt: String) throws -> String {
       "-p", "--tools", "", "--strict-mcp-config", "--mcp-config", "{\"mcpServers\":{}}",
       "--no-session-persistence", "--disable-slash-commands",
     ]
-  return try run(path, args, input: prompt)
+  if research {
+    if name == "codex" {
+      args = args.map { $0 == "web_search=\"disabled\"" ? "web_search=\"live\"" : $0 }
+      args.insert("--json", at: 1)
+    } else {
+      args[2] = "WebSearch"
+      args += ["--allowedTools", "WebSearch", "--output-format", "stream-json", "--verbose"]
+    }
+  }
+  let reply = try run(path, args, input: prompt, timeout: research ? 240 : 180)
+  if !research { return reply }
+  if name == "codex" {
+    let events = reply.split(whereSeparator: { $0.isNewline }).compactMap {
+      try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? Dict
+    }
+    let items = events.compactMap { $0["item"] as? Dict }
+    guard items.contains(where: { $0["type"] as? String == "web_search" }),
+      let message = items.last(where: { $0["type"] as? String == "agent_message" })?["text"]
+        as? String
+    else { throw Issue("No web search confirmed.") }
+    return message
+  }
+  let events = reply.split(whereSeparator: { $0.isNewline }).compactMap {
+    try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? Dict
+  }
+  let messages = events.compactMap { $0["message"] as? Dict }.flatMap {
+    $0["content"] as? [Dict] ?? []
+  }
+  let searches = Set(
+    messages.filter { $0["name"] as? String == "WebSearch" }.compactMap { $0["id"] as? String })
+  guard
+    messages.contains(where: { item in
+      searches.contains(item["tool_use_id"] as? String ?? "") && (item["is_error"] as? Bool != true)
+        && (item["content"] as? String ?? "").contains("https://")
+    }),
+    let message = events.last(where: { $0["type"] as? String == "result" })?["result"] as? String
+  else { throw Issue("Claude did not confirm a web search.") }
+  return message
+
 }
 func asset(_ key: String) throws -> URL {
   guard let id = UUID(uuidString: key) else { throw Issue("Invalid audio reference") }
@@ -127,7 +165,9 @@ func archive(_ json: String, to url: URL) throws {
     let tracks = obj["tracks"] as? [Dict]
   else { throw Issue("Invalid project") }
   var audio = [String: String]()
-  for key in Set(tracks.compactMap { $0["asset"] as? String }) {
+  for key in Set(
+    (tracks + (obj["references"] as? [Dict] ?? [])).compactMap { $0["asset"] as? String })
+  {
     audio[key] = try Data(contentsOf: asset(key)).base64EncodedString()
   }
   try JSONSerialization.data(withJSONObject: ["song": obj, "audio": audio]).write(
@@ -138,6 +178,8 @@ func unpack(_ url: URL) throws -> String {
     var song = data["song"] as? Dict, var tracks = song["tracks"] as? [Dict],
     let audio = data["audio"] as? [String: String]
   else { throw Issue("Invalid project") }
+  let count = tracks.count
+  tracks += song["references"] as? [Dict] ?? []
   var ids = [String: String]()
   for i in tracks.indices {
     if let key = tracks[i]["asset"] as? String {
@@ -152,7 +194,8 @@ func unpack(_ url: URL) throws -> String {
       tracks[i]["asset"] = ids[key]
     }
   }
-  song["tracks"] = tracks
+  song["tracks"] = Array(tracks.prefix(count))
+  song["references"] = Array(tracks.dropFirst(count))
   return String(decoding: try JSONSerialization.data(withJSONObject: song), as: UTF8.self)
 }
 
@@ -207,4 +250,10 @@ func instrument(_ data: Dict) throws -> String {
     frame += Int(buf.frameLength)
   }
   return result.base64EncodedString()
+}
+func safeTitle(_ raw: String) -> String {
+  let clean = String(raw.prefix(100)).components(
+    separatedBy: CharacterSet(charactersIn: "/:").union(.controlCharacters)
+  ).joined(separator: "-").trimmingCharacters(in: .whitespacesAndNewlines)
+  return clean.isEmpty || clean.hasPrefix(".") ? "Relay Mix" : clean
 }

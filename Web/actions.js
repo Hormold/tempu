@@ -8,7 +8,10 @@ function fail(e) {
   toast(e.message || String(e), 8000);
 }
 window.addEventListener('unhandledrejection', (e) => fail(e.reason));
-function modal(title, html) {
+function modal(title, html, style = '') {
+  $('modal').className = style;
+  $('modal').onclose = null;
+  $('modal').oncancel = null;
   $('heading').textContent = title;
   $('contents').innerHTML = html;
   $('modal').showModal();
@@ -177,10 +180,7 @@ function seek(at) {
   position();
 }
 function toggleChat() {
-  if (view === 'full') {
-    view = 'arrange';
-    paint();
-  } else document.body.classList.toggle('closed');
+  document.body.classList.toggle('closed');
 }
 function replace(s) {
   if (locked()) return;
@@ -214,22 +214,6 @@ async function openSong() {
   if (locked()) return;
   let data = await bridge('open');
   if (data) replace(valid(JSON.parse(data)));
-}
-async function bounce(only = -1) {
-  if (locked() || !song.tracks.length) return;
-  busy = true;
-  toast('Rendering stereo WAV…', 0);
-  try {
-    let b = await render(song, buffers, only);
-    let ok = await bridge('export', encode(wav(b)), {
-      name: only < 0 ? song.title : song.tracks[only].name,
-    });
-    toast(ok ? 'WAV exported.' : '');
-  } catch (e) {
-    fail(e);
-  } finally {
-    busy = false;
-  }
 }
 function newLayer() {
   if (locked()) return;
@@ -295,6 +279,7 @@ async function audioLayer(ref, color) {
   }
   t.analysis = {
     ...evidence(data, steps, sr),
+    profile: fingerprint(data, b.getChannelData(b.numberOfChannels - 1), sr),
     seconds: +b.duration.toFixed(3),
     estimatedBpm: bpm,
     peak: +peak.toFixed(3),
@@ -501,7 +486,8 @@ function layerMenu() {
                 ),
             ],
           ]),
-      ['Export isolated WAV…', () => bounce(idx)],
+      ...(t.asset ? [['Use as reference', () => studyJob([t])]] : []),
+      ['Export isolated WAV…', () => exportStudio('single')],
       ['Delete layer', () => edit((s) => s.tracks.splice(idx, 1))],
     ],
     t.asset
@@ -558,6 +544,21 @@ function chat() {
       '…</p>';
   el.scrollTop = el.scrollHeight;
   renderScope();
+  $('refs').textContent =
+    'References' +
+    (song.references?.length ? ' · ' + song.references.length : '');
+  $('studyLink').innerHTML = song.study
+    ? btn(
+        'openStudy',
+        icon('keys') +
+          ' ' +
+          esc(song.study.subject) +
+          ' · ' +
+          song.study.tracks.length +
+          ' sources  ↗',
+      )
+    : '';
+  if (song.study) on('openStudy', () => showStudy(song.study));
   $('provider').innerHTML =
     '<span style="color:' +
     (status[provider + 'Auth'] ? '#7bdead' : '#ffb987') +
@@ -623,22 +624,6 @@ async function send() {
   let q = $('prompt').value.trim();
   if (!q) return;
   if (!status[provider]) return providers();
-  if (referenceRequest(q, null) && focus !== null) {
-    return menu(
-      'Start a song study?',
-      [
-        [
-          'Preview a new arrangement',
-          () => {
-            clearSelection();
-            send();
-          },
-        ],
-        ['Keep editing my selection', () => $('prompt').focus()],
-      ],
-      '<p>A title-based study creates an instrumental interpretation. You can discard it and return to this session.</p>',
-    );
-  }
   let target = clone(focus),
     input = productionPrompt(song, target, q, +head.toFixed(2)),
     reference = referenceRequest(q, target);
@@ -647,11 +632,20 @@ async function send() {
   $('prompt').value = '';
   chat();
   try {
+    const context = await productionContext(q, target);
+    input += '\n' + producerInstructions(context);
+    progress(
+      context.study
+        ? 'Arranging from the reference notes…'
+        : 'Building an editable preview…',
+    );
     const raw = await bridge('agent', input, { provider });
     let plan = JSON.parse(
       raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1),
     );
-    let next = proposal(song, plan, target, q);
+    if (context.warning) plan.message = context.warning + ' ' + plan.message;
+    if (context.study) song.study = context.study;
+    let next = await realize(song, plan, target, q, context);
     if (plan.edits.length) {
       let b = await prepare(next);
       song.chat.push({ me: false, text: plan.message });
@@ -746,7 +740,9 @@ async function providers() {
 }
 function setup() {
   for (let k of Object.keys(paths))
-    if ($(k)) $(k).innerHTML = icon(k, k === 'mark' ? 24 : 16) + $(k).innerHTML;
+    if ($(k))
+      $(k).innerHTML =
+        icon(k, k === 'mark' ? 24 : 16) + $(k).textContent.trim();
   setupTools();
   on('play', () => {
     if (playing) {
@@ -761,24 +757,7 @@ function setup() {
   });
   on('rewind', () => seek(cycle ? range()[0] : 0));
   on('save', saveSong);
-  on('export', () =>
-    menu('Export audio', [
-      ['Stereo mix · WAV', () => bounce()],
-      [
-        'Note layers · MIDI',
-        async () => {
-          if (
-            !locked() &&
-            (await bridge('midi', encode(midiFile(song)), { name: song.title }))
-          )
-            toast('MIDI exported.');
-        },
-      ],
-      ...(track()
-        ? [[track().name + ' · isolated WAV', () => bounce(idx)]]
-        : []),
-    ]),
-  );
+  on('export', () => exportStudio());
   on('project', () =>
     menu(song.title, [
       [
@@ -809,25 +788,18 @@ function setup() {
   );
   $('bpm').onchange = (e) =>
     edit((s) => {
-      let old = s.bpm;
-      s.bpm = +e.target.value;
-      for (let t of s.tracks)
-        if (t.asset) {
-          t.period *= s.bpm / old;
-          t.rate *= s.bpm / old;
-        }
+      setTempo(s, +e.target.value);
     });
+  on('refs', shelf);
   on('loops', browse);
   on('import', () => addAudio());
   on('add', newLayer);
-  for (let key of ['arrange', 'mix', 'full'])
+  for (let key of ['arrange', 'mix'])
     on(key, () => {
       view = key;
-      if (key === 'full') document.body.classList.remove('closed');
+
       paint();
     });
-  on('expand', () => $('full').click());
-  on('scope', contextMenu);
   on('clearFocus', clearSelection);
   on('clear', () =>
     menu('New conversation', [
@@ -899,6 +871,54 @@ async function testApp() {
   const wait = () => new Promise((resolve) => setTimeout(resolve, 350));
   await wait();
   await bridge('shot', 'studio');
+  check(
+    !$('full') && !$('scope') && !$('expand') && $('pickRow').hidden,
+    'Unexpected chat scope controls',
+  );
+  check(
+    $('close').querySelectorAll('svg').length === 1 &&
+      !$('close').textContent.trim(),
+    'Duplicate close icon',
+  );
+  exportStudio();
+  await wait();
+  await bridge('shot', 'export');
+  $('rate').value = '48000';
+  $('normalize').checked = true;
+  $('writeMix').click();
+  while (busy) await wait();
+  for (const id of ['stems', 'midi', 'single']) {
+    exportStudio(id);
+    if (id === 'single') {
+      $('rate').value = '48000';
+      $('depth').value = '16';
+    }
+    $('writeMix').click();
+    while (busy) await wait();
+    check(!$('modal').open, 'Export failed: ' + $('exportInfo').textContent);
+  }
+  const exports = await bridge('inspectExports');
+  check(
+    exports.midi &&
+      exports.files === 8 &&
+      exports.rates.includes(48000) &&
+      exports.lengths.every((n) => n > 0),
+    'Invalid exported audio or MIDI',
+  );
+  status.exports = exports;
+  toast('');
+  pick(1, null);
+  await wait();
+  await bridge('shot', 'sound');
+  for (let [label, patch] of Object.entries(patches)) {
+    const voice = { ...track(), ...patch };
+    const rendered = await sound(voice, song.bpm);
+    check(
+      rendered.getChannelData(0).every(Number.isFinite),
+      'Invalid preset ' + label,
+    );
+  }
+  clearSelection();
   pick(0, null);
   pick(1, null, { metaKey: true });
   check(
@@ -1011,11 +1031,13 @@ async function testApp() {
     const audio = await audioLayer(ref, 0),
       session = blank();
     session.tracks.push(audio);
+    session.references = [clone(audio)];
     const copy = valid(
       JSON.parse(await bridge('roundtrip', JSON.stringify(session))),
     );
     check(
-      copy.tracks[0].asset !== ref.asset &&
+      copy.tracks[0].asset === copy.references[0].asset &&
+        copy.tracks[0].asset !== ref.asset &&
         (await sound(copy.tracks[0], 102)).length ===
           (await sound(audio, 102)).length,
       'Portable project failed',
@@ -1028,14 +1050,33 @@ async function testApp() {
     chops();
     $('cut3').click();
     $('step0').click();
+    $('semi').value = -3;
+    $('semi').onchange({ target: $('semi') });
+    $('reversePad').click();
+    await wait();
+    await bridge('shot', 'sampler');
     $('write').click();
     while (busy) await wait();
     check(
       song.tracks.length === 2 &&
         song.tracks[0].mute &&
-        song.tracks[1].clips[0][2] > 0,
+        song.tracks[1].clips[0][2] > 0 &&
+        song.tracks[1].clips[0][6] === -3 &&
+        song.tracks[1].clips[0][7],
       'Chop write failed',
     );
+    provider = 'codex';
+    focus = null;
+    $('prompt').value =
+      'Add a new sample flip using sample 0. Write four cuts with different start times, one reversed, repeated every four beats. Use the cuts field.';
+    await send();
+    check(
+      pending &&
+        song.tracks.at(-1).asset === copy.references[0].asset &&
+        song.tracks.at(-1).clips.some((c) => c[7]),
+      'Sample proposal: ' + song.chat.at(-1).text,
+    );
+    await finish(false);
     await commit(original);
     idx = 0;
     focus = null;

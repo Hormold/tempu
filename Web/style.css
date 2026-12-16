@@ -225,7 +225,6 @@ aside {
     0 1px 3px #0005;
 }
 #add,
-#scope,
 .outline,
 .suggest,
 #loopsList button {
@@ -625,16 +624,7 @@ textarea {
 textarea::placeholder {
   color: #8d929e;
 }
-#scope {
-  font-size: 11px;
-  min-height: 22px;
-  padding: 4px 7px;
-  color: #c7b8ff;
-  background: #a889ff0d;
-  border-color: #a889ff32;
-  max-width: 100%;
-  overflow: hidden;
-}
+
 #provider {
   font-size: 12px;
   padding: 4px;
@@ -729,26 +719,7 @@ dialog .row {
   display: none;
 }
 body.closed aside,
-body.closed #divider,
-body.focus #board,
-body.focus footer,
-body.focus #detail,
-body.focus #divider {
-  display: none;
-}
-body.focus main {
-  flex-direction: column;
-}
-body.focus #workspace {
-  flex: none;
-}
-body.focus aside {
-  flex: 1;
-  width: 100%;
-  min-height: 0;
-  padding: 0 max(10px, calc(50vw - 390px));
-}
-body.focus aside .bar {
+body.closed #divider {
   display: none;
 }
 .channels {

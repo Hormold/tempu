@@ -4,7 +4,7 @@ A session is a JSON score. The Mac host owns file access, Apple’s sampler and 
 
 ## One edit, end to end
 
-A layer stores one pattern and a list of regions. Beats are quarter notes, measured from zero. A region is `[start, length, sourceOffset]` with optional trailing `gain, fadeIn, fadeOut` in that order. Fades use beats. Layer volume automation interpolates between sorted `[songBeat, multiplier]` pairs. A note is `[beat, midiPitch, duration, velocity]`. A four-beat pattern can cover any number of bars.
+A layer stores one pattern and a list of regions. Beats are quarter notes, measured from zero. A region is `[start, length, sourceOffset]` with optional trailing `gain, fadeIn, fadeOut, semitones, reversed` in that order. Fades use beats. The final pair applies to audio only. The sample planner converts seconds to beats, accounts for playback speed and maps reversed cuts into the reversed buffer. Layer volume automation interpolates between sorted `[songBeat, multiplier]` pairs. A note is `[beat, midiPitch, duration, velocity]`. A four-beat pattern can cover any number of bars.
 
 ```json
 {
@@ -21,7 +21,12 @@ A layer stores one pattern and a list of regions. Beats are quarter notes, measu
 }
 ```
 
-The app sends a bounded recent chat history with the current score. Codex runs in a temporary working directory with ephemeral, read-only execution, shell and multi-agent tools disabled and web search off. Claude runs in print mode with built-in tools disabled, an empty strict MCP configuration and session persistence off. See [Codex noninteractive mode](https://developers.openai.com/codex/noninteractive/) and [Claude Code headless mode](https://code.claude.com/docs/en/headless).
+For score generation the app sends a bounded recent chat history with the current score. Codex runs in a temporary working directory with ephemeral, read-only execution, shell and multi-agent tools disabled and web search off. Claude runs in print mode with built-in tools disabled, an empty strict MCP configuration and session persistence off. See [Codex noninteractive mode](https://developers.openai.com/codex/noninteractive/) and [Claude Code headless mode](https://code.claude.com/docs/en/headless).
+
+For named references, a separate CLI call enables live search in Codex or WebSearch in Claude. It receives an extracted topic and a fixed research brief. Relay checks for search events and filters for distinct titles with HTTPS links and production notes. Source accuracy still needs human review. The score pass receives those notes, selected preferences and measurements. Search failures are disclosed in chat.
+
+Reference audio stays in the asset library and is embedded on portable save. Sixteen windows provide approximate frequency balance, attack density, dynamic spread and stereo width. Pinning a role adds it to the project context. The agent can address sources by index and propose cuts in source seconds, duration in beats, pitch, direction and gain. Relay validates and expands phrases locally before preview.
+
 
 The parser projects the proposal onto known musical fields, validates timing and ranges and enforces selected track indices and clip boundaries before creating audio buffers. An edit targeting one repetition is routed to a separate layer with only the selected time intervals. Both versions are available during review. Discard restores the previous score. Keep records one undo step. The local autosave records both scores during review. After a restart, Relay rebuilds the audio buffers and restores the pending decision.
 

@@ -245,3 +245,116 @@ test('gain curves, fades and swing use beat units and validate bounds', () => {
     0.58,
   );
 });
+
+const production = require('node:vm').runInNewContext(
+  ['song', 'research']
+    .map((name) =>
+      require('node:fs').readFileSync(
+        require.resolve('../Web/' + name + '.js'),
+        'utf8',
+      ),
+    )
+    .join('\n') +
+    '\n;({researchTopic,parseStudy,makeCuts,referenceRequest,realize,layer})',
+  { URL },
+);
+test('artist search isolates a subject and respects existing targets', () => {
+  const q = 'Create a beat like Big Sean with my private demo';
+  assert.equal(production.researchTopic(q), 'Big Sean');
+  assert.equal(
+    production.researchTopic('Make a The Weeknd type beat'),
+    'The Weeknd',
+  );
+  assert.equal(
+    production.researchTopic('Recreate Stronger by Kanye West'),
+    'Stronger by Kanye West',
+  );
+  assert.equal(
+    production.researchTopic('Sample this like my private demo'),
+    '',
+  );
+  assert.equal(production.referenceRequest(q, null), true);
+  assert.equal(production.referenceRequest(q, 0), false);
+});
+test('study filters duplicate, uncredited and unsafe links', () => {
+  const item = { title: 'Song', fact: 'Credit', source: 'https://example.org' };
+  const tracks = [
+    { ...item, source: 'file:///private' },
+    { ...item, source: 'https://user@example.org' },
+    { ...item, fact: '' },
+  ];
+  assert.throws(() => production.parseStudy(JSON.stringify({ tracks })));
+  tracks.push(item, item);
+  assert.equal(
+    production.parseStudy(JSON.stringify({ tracks })).tracks.length,
+    1,
+  );
+});
+function fixtureAudio() {
+  return {
+    ...production.layer('Loop', 'audio', [], 8, [[0, 4, 2]], 0),
+    asset: 'A'.repeat(36),
+    analysis: { seconds: 4 },
+  };
+}
+test('pitch, reverse, phrase repeats and loop boundaries use source seconds', () => {
+  const clip = production.makeCuts(
+    [[0, 1, 8, 12, true]],
+    fixtureAudio(),
+    120,
+    2,
+    4,
+  );
+  assert.equal(clip.length, 2);
+  assert.equal(clip[1][0], 4);
+  assert.equal(clip[0][1], 3);
+  assert.equal(clip[0][2], 0);
+  for (const invalid of [
+    [0, 4, 1],
+    [0, -1, 1],
+    [0, 1, 2, 25],
+    [0, 1, 2, 0, 1],
+  ])
+    assert.throws(() => production.makeCuts([invalid], fixtureAudio(), 120, 2));
+});
+test('sample edits need explicit intent and cannot add layers while focused', async () => {
+  const song = demo(),
+    ctx = { samples: [fixtureAudio()], wantsCuts: true },
+    request = plan({ track: 'new', sample: 0, cuts: [[0, 0, 1, -7, true]] });
+  await assert.rejects(production.realize(song, request, 0, 'sample', ctx));
+  await assert.rejects(
+    production.realize(song, request, null, 'compose', {
+      ...ctx,
+      wantsCuts: false,
+    }),
+  );
+  const result = await production.realize(song, request, null, 'sample', ctx);
+  assert.equal(result.tracks.at(-1).clips[0][6], -7);
+  assert.equal(result.tracks.length, song.tracks.length + 1);
+});
+test('tempo edits keep referenced source seconds and playback speed aligned', () => {
+  const s = demo();
+  s.bpm = 120;
+  s.references = [fixtureAudio()];
+  s.tracks.push(fixtureAudio());
+  const next = applyPlan(s, plan({ track: 'song', bpm: 90 }), null);
+  for (const t of [next.references[0], next.tracks.at(-1)]) {
+    assert.equal(t.clips[0][2], 1.5);
+    assert.equal(t.period, 6);
+    assert.equal(t.rate, 0.75);
+  }
+});
+test('spectral measurements distinguish bass and treble and handle silence', () => {
+  const { fingerprint } = require('../Web/analysis.js');
+  function profile(hz) {
+    const a = Float32Array.from({ length: 16000 }, (_, i) =>
+      Math.sin((2 * Math.PI * hz * i) / 16000),
+    );
+    return fingerprint(a, a, 16000);
+  }
+  assert.equal(profile(0).width, 0);
+  assert.ok(
+    profile(50).bandPercentSubBassMidPresenceAir[0] >
+      profile(6000).bandPercentSubBassMidPresenceAir[0],
+  );
+});

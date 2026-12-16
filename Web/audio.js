@@ -33,7 +33,14 @@ function synth(t, beat) {
     a = b.getChannelData(0);
   let seed = 1234,
     work = 0;
-  for (const [pos, pitch, len, v] of t.notes) {
+  let previous;
+  for (const [pos, pitch, len, v] of [...t.notes].sort((a, b) => a[0] - b[0])) {
+    const prior = previous;
+    previous = pitch;
+    const slide =
+      prior !== undefined && t.glide ? 2 ** ((prior - pitch) / 12) - 1 : 0;
+    const bend = 2 ** ((t.bend ?? (t.voice === '808' ? 9 : 0)) / 12) - 1;
+    let phase = 0;
     const freq = 440 * Math.pow(2, (pitch - 69) / 12),
       start = Math.round(pos * beat * sr),
       dur = len * beat;
@@ -50,12 +57,49 @@ function synth(t, beat) {
         env =
           Math.min(1, x / t.attack) *
           Math.pow(clamp(1 - (x - dur) / t.release, 0, 1), 2);
+      if (bend || slide || t.vibrato) {
+        const variation =
+          ((t.vibrato || 0) / 1731) * Math.sin(x * 2 * pi * (t.flutter ?? 5));
+        phase +=
+          ((2 * pi * freq) / sr) *
+          (1 +
+            bend * Math.exp(-55 * x) +
+            (slide ? slide * Math.exp((-4 * x) / t.glide) : 0) +
+            variation);
+        p = phase;
+      }
+      if (t.sustain !== undefined)
+        env *=
+          1 - (1 - t.sustain) * clamp((x - t.attack) / (t.decay ?? 0.2), 0, 1);
       seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
       let n = seed / 2147483648 - 1,
         h = (n - last) * 0.5,
         y;
       last = n;
       switch (t.voice) {
+        case '808':
+          y =
+            Math.tanh(1.28 * Math.sin(p) + 0.21 * Math.sin(2 * p)) *
+            Math.exp(-0.52 * x);
+          break;
+        case 'triangle':
+          y = (2 / pi) * Math.asin(Math.sin(p));
+          break;
+        case 'pulse':
+          y = 0;
+          for (let k = 1; k < 22 && k * freq < 20000; k += 2)
+            y += Math.sin(p * k) / k;
+          break;
+        case 'fm':
+          y =
+            0.77 *
+            Math.sin(
+              p +
+                (t.index ?? 2) *
+                  Math.exp(-2 * x) *
+                  Math.sin((t.ratio ?? 2) * p),
+            );
+          break;
         case 'kick':
           y =
             Math.sin(
@@ -109,6 +153,8 @@ function synth(t, beat) {
         default:
           y = Math.sin(p);
       }
+      if (t.detune) y = y * 0.69 + 0.31 * Math.sin(p * 2 ** (t.detune / 1200));
+      if (t.sub) y = y * (1 - 0.4 * t.sub) + 0.5 * t.sub * Math.sin(p * 0.5);
       a[(start + j) % a.length] += v * env * y;
     }
   }
@@ -118,7 +164,27 @@ async function sound(t, bpm) {
   const key = JSON.stringify(
     t.asset
       ? [t.asset, t.reverse]
-      : [t.voice, t.notes, t.period, bpm, t.attack, t.release, t.reverse],
+      : [
+          t.voice,
+          t.notes,
+          t.period,
+          bpm,
+          t.attack,
+          t.release,
+          t.reverse,
+          ...[
+            'bend',
+            'glide',
+            'detune',
+            'index',
+            'ratio',
+            'vibrato',
+            'flutter',
+            'sub',
+            'decay',
+            'sustain',
+          ].map((k) => t[k]),
+        ],
   );
   if (cache.has(key)) return cache.get(key);
   let b,
@@ -147,6 +213,21 @@ async function prepare(s) {
 }
 function audible(t, s) {
   return !t.mute && (!s.tracks.some((q) => q.solo) || t.solo);
+}
+const reverseCache = new WeakMap();
+function backwards(buffer) {
+  if (reverseCache.has(buffer)) return reverseCache.get(buffer);
+  const out = ctx.createBuffer(
+    buffer.numberOfChannels,
+    buffer.length,
+    buffer.sampleRate,
+  );
+  for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
+    out.copyToChannel(buffer.getChannelData(ch), ch);
+    out.getChannelData(ch).reverse();
+  }
+  reverseCache.set(buffer, out);
+  return out;
 }
 function graph(context, s, bufs, from, to, when, only = -1) {
   const beat = 60 / s.bpm,
@@ -186,14 +267,11 @@ function graph(context, s, bufs, from, to, when, only = -1) {
         levelAt(t.volume, to),
         when + (to - from) * beat,
       );
-    filter
-      .connect(shape)
-      .connect(volume)
-      .connect(gain)
-      .connect(pan)
-      .connect(meter)
-      .connect(master);
-    delay.delayTime.value = 0.75 * beat;
+    filter.connect(shape);
+    filter.Q.value = t.resonance ?? 0;
+    effects(context, t, shape, volume, pan, master);
+    volume.connect(gain).connect(pan).connect(meter).connect(master);
+    delay.delayTime.value = (t.delayBeats ?? 0.75) * beat;
     pan.connect(delay).connect(send).connect(master);
     send.connect(delay);
     gain.gain.value = (only < 0 ? audible(t, s) : only === i) ? t.gain : 0;
@@ -210,9 +288,10 @@ function graph(context, s, bufs, from, to, when, only = -1) {
         gate = context.createGain(),
         begin = when + (a - from) * beat,
         end = when + (z - from) * beat;
-      src.buffer = bufs[i];
+      src.buffer = c[7] ? backwards(bufs[i]) : bufs[i];
       src.loop = true;
-      src.playbackRate.value = t.rate;
+      const speed = clipSpeed(t, c);
+      src.playbackRate.value = speed;
       const rampIn = Math.min((end - begin) / 3, 0.003),
         rampOut = Math.min((end - begin) / 3, 0.006);
       gate.gain.setValueAtTime(0, begin);
@@ -233,7 +312,7 @@ function graph(context, s, bufs, from, to, when, only = -1) {
       src.connect(gate).connect(filter);
       src.start(
         begin,
-        ((offset + (a - start) * t.rate) * beat) % src.buffer.duration,
+        ((offset + (a - start) * speed) * beat) % src.buffer.duration,
       );
       src.stop(end);
       sources.push(src);
@@ -326,28 +405,43 @@ function tick() {
   position();
   requestAnimationFrame(tick);
 }
-function wav(b) {
-  let out = new Uint8Array(44 + b.length * 4),
+function wav(b, depth = 16, normalize = false) {
+  const width = depth / 8,
+    size = b.length * 2 * width,
+    out = new Uint8Array(44 + size),
     v = new DataView(out.buffer);
   function str(i, s) {
     for (let j = 0; j < s.length; j++) out[i + j] = s.charCodeAt(j);
   }
   str(0, 'RIFF');
-  v.setUint32(4, out.length - 8, true);
+  v.setUint32(4, size + 36, true);
   str(8, 'WAVEfmt ');
   v.setUint32(16, 16, true);
   v.setUint16(20, 1, true);
   v.setUint16(22, 2, true);
-  v.setUint32(24, sr, true);
-  v.setUint32(28, sr * 4, true);
-  v.setUint16(32, 4, true);
-  v.setUint16(34, 16, true);
+  v.setUint32(24, b.sampleRate, true);
+  v.setUint32(28, b.sampleRate * 2 * width, true);
+  v.setUint16(32, 2 * width, true);
+  v.setUint16(34, depth, true);
   str(36, 'data');
-  v.setUint32(40, out.length - 44, true);
+  v.setUint32(40, size, true);
+  let peak = 0;
+  if (normalize)
+    for (let c = 0; c < 2; c++) {
+      let a = b.getChannelData(c);
+      for (let i = 0; i < a.length; i++) peak = Math.max(peak, Math.abs(a[i]));
+    }
+  const gain = peak ? Math.pow(10, -1 / 20) / peak : 1,
+    scale = 2 ** (depth - 1) - 1;
   for (let c = 0; c < 2; c++) {
     let a = b.getChannelData(c);
-    for (let i = 0; i < a.length; i++)
-      v.setInt16(44 + i * 4 + c * 2, clamp(a[i], -1, 1) * 32767, true);
+    for (let i = 0; i < a.length; i++) {
+      const value = Math.round(clamp(a[i] * gain, -1, 1) * scale),
+        at = 44 + (i * 2 + c) * width;
+      out[at] = value;
+      out[at + 1] = value >> 8;
+      if (width === 3) out[at + 2] = value >> 16;
+    }
   }
   return out;
 }

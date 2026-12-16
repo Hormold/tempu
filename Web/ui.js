@@ -14,11 +14,9 @@ const paths = {
   dock: 'M3 4h18v16H3z M14 4v16',
   arrange: 'M3 5h11v4H3z M9 14h12v4H9z',
   mix: 'M5 3v7m0 4v7 M12 3v12m0 4v2 M19 3v2m0 4v12 M3 10h4v4H3z M10 15h4v4h-4z M17 5h4v4h-4z',
-  full: 'M4 4h16v13H9l-5 4z',
   loops: 'M9 18a4 4 0 1 1-4-4h4V5l11-2v12a4 4 0 1 1-4-4h4',
   import: 'M3 6h7l2 3h9v11H3z',
   add: 'M12 4v16M4 12h16',
-  expand: 'M14 4h6v6m0-6-7 7 M10 20H4v-6m0 6 7-7',
   clear: 'M14 5H4v15h15v-9 M11 14l1-4 8-8 3 3-8 8z',
   send: 'M12 20V4m-7 7 7-7 7 7',
   keys: 'M2 5h20v14H2zM7 5v8m5-8v8m5-8v8M9 13v6m6-6v6',
@@ -115,8 +113,8 @@ function draw(c, t, b, clip) {
     beat = 60 / song.bpm;
   g.fillStyle = color;
   if (t.asset || ['kick', 'snare', 'hat', 'noise'].includes(t.voice)) {
-    const a = b.getChannelData(0),
-      stride = (len * beat * sr * t.rate) / w;
+    const a = (clip[7] ? backwards(b) : b).getChannelData(0),
+      stride = (len * beat * sr * clipSpeed(t, clip)) / w;
     for (let x = 0; x < w; x += 1.5) {
       let peak = 0,
         at = Math.floor(offset * beat * sr + x * stride);
@@ -322,36 +320,7 @@ function detail() {
     $('prompt').focus();
   });
   if (panel === 'Sound') {
-    let keys = [
-      'pan',
-      'tone',
-      'drive',
-      'echo',
-      'rate',
-      ...(t.asset || Object.hasOwn(programs, t.voice)
-        ? []
-        : ['attack', 'release']),
-    ];
-    $('tools').innerHTML =
-      '<div class="controls">' +
-      (t.asset
-        ? btn('slice', 'Slice', 'outline') +
-          btn('reverse', 'Reverse', t.reverse ? 'active' : 'outline')
-        : `<select id="voice" aria-label="Instrument">${voices.map((v) => '<option ' + (v === t.voice ? 'selected' : '') + ' value="' + v + '">' + (Object.hasOwn(programs, v) ? 'Apple · ' : '') + v + '</option>').join('')}</select>`) +
-      keys
-        .map(
-          (k) =>
-            `<label><span>${k[0].toUpperCase() + k.slice(1)} <output id="out${k + idx}">${t[k].toFixed(2)}</output></span>${slider(k, t, idx)}</label>`,
-        )
-        .join('') +
-      '</div>';
-    if (t.asset) {
-      on('slice', chops);
-      on('reverse', () => edit((s) => (s.tracks[idx].reverse = !t.reverse)));
-    } else
-      $('voice').onchange = (e) =>
-        edit((s) => (s.tracks[idx].voice = e.target.value));
-    keys.forEach((k) => bindSlider(k, t, idx));
+    designer(t);
   } else if (panel === 'Region') {
     $('tools').innerHTML =
       '<div class="cliptools">' +
@@ -479,11 +448,11 @@ function roll(t) {
 }
 function paint() {
   $('toolbar').hidden = view !== 'arrange';
-  document.body.classList.toggle('focus', view === 'full');
-  for (let key of ['full', 'mix', 'arrange'])
+
+  for (let key of ['mix', 'arrange'])
     $(key).classList.toggle('active', view === key);
   paintTransport();
   detail();
-  if (view !== 'full') board();
+  board();
   chat();
 }

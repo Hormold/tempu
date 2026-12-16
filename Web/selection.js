@@ -99,17 +99,7 @@ function clearHover() {
 }
 function renderScope() {
   const list = targets(focus);
-  $('scope').innerHTML =
-    icon('target', 14) +
-    esc(
-      list.length
-        ? list.length === 1
-          ? '1 selected'
-          : list.length + ' selected'
-        : 'Whole song',
-    ) +
-    icon('down', 12);
-  $('clearFocus').hidden = !list.length;
+  $('pickRow').hidden = !list.length;
   $('picks').innerHTML = list
     .map(
       (x, k) =>
@@ -128,18 +118,4 @@ function renderScope() {
   $('contextHint').textContent = list.length
     ? list.length + ' selected · ⌘ click to add'
     : '⌘ click to select multiple layers or clips';
-}
-function contextMenu() {
-  const items = targets(focus);
-  menu(
-    'Focus the agent',
-    [
-      ['Whole song', clearSelection],
-      ...song.tracks.map((t, i) => [
-        (selected(i) ? '✓  ' : '') + t.name,
-        () => pick(i, null, { metaKey: true }),
-      ]),
-    ],
-    '<p>Click a layer or clip to focus. Hold ⌘ to pick several or ⇧ to select a range. Escape clears the selection.</p>',
-  );
 }

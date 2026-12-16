@@ -11,7 +11,7 @@ Built by [Ethan](https://x.com/ethanplusai) · [MIT](LICENSE) · macOS · Local 
 1. Press **Space** to hear *Violet Hour*, an original 102 BPM session. The drums enter in stages. Listen for the answer in bar nine.
 2. Click **Sub glide**. Its name appears above the composer. Type *“Leave holes before the kick, soften the top end and add a pickup into bar nine.”*
 3. Press play. Switch between **Hear original** and **Hear edit**. Keep the take or discard it. You can undo a kept take.
-4. Choose **Whole song** and ask for a new part. Try *“Write a four-bar electric piano answer in F minor. Put it in bars 5–8, leave bar 8 almost empty.”*
+4. Press **Escape** to clear the selection and ask for a new part. Try *“Write a four-bar electric piano answer in F minor. Put it in bars 5–8, leave bar 8 almost empty.”*
 
 The agent proposes edits to the score. The app checks the layer boundary and renders the notes locally. Changes to another layer or the tempo fail as a unit while a selection is active.
 
@@ -21,7 +21,20 @@ Click a layer name to select the whole part. Click a clip to select just one pas
 
 Try selecting just the kick and bass in bars five through eight. Ask *“Shorten the bass whenever the kick lands, then give the last beat a pickup.”* If the pattern repeats elsewhere, Relay creates a separate take for the selected clips. You can switch back and forth before keeping it.
 
-For a new instrumental study, type *“Recreate [title] by [artist]”*. The agent interprets the reference from its knowledge and builds independent parts in a fresh preview. Estimates of key, rhythm and instrumentation can differ by provider. No recording is fetched. Keep commits the study to your session, Discard brings back the previous song. For a closer comparison, import a recording you can use and inspect its stems.
+## From a reference to your own arrangement
+
+> Create a beat like Big Sean. Compare three records, explain who produced each one and give me a sparse verse with a bigger hook.
+
+With the selection clear, ask in the sidebar. Relay requests a separate web search from the signed-in agent. Open **References → Research notes** to inspect the sources and the production ideas inferred from them. The agent turns the study into a playable preview. **Keep** accepts it. **Discard** restores your arrangement. Select just the drums first if you only want the groove changed.
+
+A title gives the agent a research starting point. Relay does not fetch a commercial recording. Search results can be incomplete or mistaken. If search fails, Relay labels the fallback. For timing and sound measurements, bring your own recordings.
+
+1. Open **References** and add up to four files at a time. **Add & separate** also measures each of four stems when the local separator is installed.
+2. Listen and mark **Drums**, **Bass**, **Texture** or **Structure** on different sources. These preferences travel with the project.
+3. Try *“Take the space between kicks from the first reference and the bass movement from the second. Leave my chords alone.”* Select the parts you want changed to enforce that boundary.
+4. Click **Sample** on a reference to prepare a request. Or ask *“Find a soul piano loop, chop it into a two-bar hook and reverse the last hit.”* Relay can offer the agent matching installed Apple Loops. Review the resulting audio regions alongside the original.
+
+![Slice a loop into eight pads, pitch and reverse individual cuts and program a phrase](docs/sampler.png)
 
 ## Build on a Mac
 
@@ -43,15 +56,28 @@ For chat, install [Codex CLI](https://developers.openai.com/codex/cli/) or [Clau
 | To do this | In Relay Studio |
 | --- | --- |
 | Sketch an arrangement | Open the project menu → New session. Start blank or load the demo. Change BPM in the transport and bar count at the bottom. |
-| Shape a sound | Click a layer. Choose a synth or an Apple sampler preset. Adjust tone, gain, pan, drive, echo and speed. Synths also expose attack and release. |
+| Shape a sound | Click a layer. Choose a synth or an Apple sampler preset. Start with one of 12 patches. Try pitch drop and glide on an 808, ratio and depth on an FM mallet, or filter, delay, compression and reverb on a sampled break. |
 | Edit a pattern | Open Notes. Click to write or remove. Drag a note to move it or its right edge to resize. Option-drag copies. Option-click cycles velocity. Quantize, swing and transpose apply to the pattern. Regions on one layer share a pattern. Duplicate the layer for independent variations. |
 | Arrange regions | Drag to move, drag either edge to trim, or double-click empty lane space to place a region. Click the ruler to seek. Click a region to set its offset, split, repeat or delete it. |
 | Loop a passage | Select a region and turn on the loop button. The whole mix cycles over that selection. |
 | Flip a sample | Import an audio file. Click its layer → Sound → Slice. Drag over the waveform, audition A–H and write a two-bar sequence. Adding the cuts mutes the original. |
 | Study a recording | In the layer’s ••• menu, try Extract notes for a rough melody sketch, or Separate into four stems when configured. |
-| Take it further | Export stereo or isolated 16-bit 44.1 kHz WAV, or a multitrack MIDI file with timing, velocity and tempo. MIDI carries the notes. Use WAV to preserve the sound. |
+| Take it further | Press ⌘E for a mix, one layer, aligned stems or multitrack MIDI. |
 
-### Editing at speed
+#![Sub glide selected with filter and tone controls](docs/sound.png)
+
+## Export a mix or hand off to Logic
+
+Press **⌘E** and pick a destination format. The panel estimates duration and disk space before you write.
+
+- **Stereo mix** follows mute and solo. **One layer** isolates a part. Both offer optional peak normalization to −1 dB.
+- **All stems** writes every layer, including muted parts, from the same starting point. Import the files together at bar one. Stems keep their relative levels.
+- WAV supports 16 or 24-bit PCM at 44.1 or 48 kHz. Select clips first to export just the time from the earliest selection start to the latest end.
+- **MIDI** carries tempo, timing, notes and velocities. Use WAV for samples, instrument sounds and effects.
+
+![Export format, sample rate, time range and normalization in Relay Studio](docs/export.png)
+
+## Editing at speed
 
 | Tool | Gesture |
 | --- | --- |
@@ -66,7 +92,7 @@ For chat, install [Codex CLI](https://developers.openai.com/codex/cli/) or [Clau
 
 ![Piano roll showing the chord voicing in Glass keys under the arrangement](docs/editor.png)
 
-**Keyboard**  Space plays or pauses. ⌘J toggles chat. ⌘I imports audio. ⌘S saves a portable copy. ⌘O opens one. ⌘E renders a mix. ⌘Z undoes. ⇧⌘Z redoes.
+**Keyboard**  Space plays or pauses. ⌘J toggles chat. ⌘I imports audio. ⌘S saves a portable copy. ⌘O opens one. ⌘E opens Export. ⌘Z undoes. ⇧⌘Z redoes.
 
 ### Audio and instruments
 
@@ -89,7 +115,7 @@ The optional helper expects the [HTDemucs checkpoint](https://huggingface.co/ade
 ### Your projects and your data
 
 - **Save As** writes a self-contained `.relay` file with score, chat and embedded audio. Save a copy before switching projects. Autosave holds the most recent session, including both versions of a pending preview, in `~/Library/Application Support/Relay Studio`. Imported audio stays there for reuse, including audio from older sessions. Project files can be large.
-- Chat sends your request, score, layer names, playhead, recent conversation and local audio measurements to the chosen CLI. Measurements include approximate pitch, transients and energy. The app does not attach audio files. MIDI estimates work best on a single clear voice. The agent cannot directly listen to a mix through this integration.
+- Chat sends your request, score, layer names, playhead, recent conversation and local audio measurements to the chosen CLI. The agent also receives reference names, preferences, estimated pitch, transients, energy, spectral balance and stereo width. For artist and song requests, a separate online search receives the subject extracted from your text. Keep sensitive information out of search requests. The app does not attach audio files. MIDI estimates work best on a single clear voice. The agent cannot directly listen to a mix through this integration.
 - Proposals are data. No generated scripts are executed. CLI sign-in is handled by the installed provider tools. Review imported projects before sending their contents to an agent.
 
 ## Practice and offline rendering
