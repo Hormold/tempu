@@ -46,7 +46,7 @@ function listenPanel() {
     'Listen back',
     (status.listener
       ? '<p>MOSS-Music listens to the rendered audio on this Mac. Review runs locally. Its notes stay in chat and can be shared in later prompts. Refine sends written feedback and mix settings to your agent. Each pass uses agent quota and may take several minutes.</p>'
-      : '<p>Set up MOSS-Music locally using the steps in the Relay Studio README. No audio was sent.</p>') +
+      : '<p>Set up MOSS-Music locally using the steps in the TEMPU README. No audio was sent.</p>') +
       (ready
         ? btn('reviewNow', 'Listen and critique') +
           btn('refineNow', 'Listen, revise and compare', 'light')

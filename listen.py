@@ -22,4 +22,4 @@ if __name__ == "__main__":
     if not review or "<think" in review or "</think" in review:
         raise SystemExit("No completed listening report. Try a shorter passage.")
     review = re.sub(r"(?<=[a-zA-Z])\d{5,}", "", review)
-    print("RELAY_REPORT " + " ".join(review.split())[:1600])
+    print("TEMPU_REPORT " + " ".join(review.split())[:1600])

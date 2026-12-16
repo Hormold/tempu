@@ -1,6 +1,6 @@
 import AppKit
 
-let root = URL(fileURLWithPath: "build/Relay.iconset")
+let root = URL(fileURLWithPath: "build/TEMPU.iconset")
 try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
 for s in [16, 32, 128, 256, 512] {
   for k in 1...2 {
