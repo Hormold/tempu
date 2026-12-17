@@ -212,6 +212,16 @@ async function openSong() {
   let data = await bridge('open');
   if (data) switchSession(valid(JSON.parse(data)));
 }
+// Finder / `open x.tempu`. The host queues the file until the page has started.
+async function openPending() {
+  if (locked()) return;
+  try {
+    let data = await bridge('takePending');
+    if (data) await switchSession(valid(JSON.parse(data)));
+  } catch (e) {
+    fail(e);
+  }
+}
 function newLayer() {
   if (locked()) return;
   menu('Add a layer', [
@@ -942,6 +952,7 @@ async function start() {
   if (window.checking) await testApp();
   else if (!saved && !window.reviewBuild && !window.songwriting && !localStorage.welcomed)
     welcome(true);
+  if (!window.checking) openPending();
 }
 async function testApp() {
   const wait = () => new Promise((resolve) => setTimeout(resolve, 350));

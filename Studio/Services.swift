@@ -24,6 +24,13 @@ func binary(_ name: String) -> String? {
   }
   return paths.first { fm.isExecutableFile(atPath: $0) }
 }
+// Non-default CLI config dirs (e.g. CLAUDE_CONFIG_DIR=~/.claude-business). Env wins; for Dock/Finder
+// launches set: defaults write ai.tempu.studio CLAUDE_CONFIG_DIR <path>
+let agentHomes: [String: String] = ["CLAUDE_CONFIG_DIR", "CODEX_HOME"].reduce(into: [:]) { out, key in
+  if let v = ProcessInfo.processInfo.environment[key] ?? UserDefaults.standard.string(forKey: key), !v.isEmpty {
+    out[key] = (v as NSString).expandingTildeInPath
+  }
+}
 struct Issue: LocalizedError {
   var errorDescription: String?
   init(_ s: String) { errorDescription = s }
@@ -62,7 +69,7 @@ func run(_ path: String, _ args: [String], input: String = "", timeout: Double =
   p.environment = [
     "USER": NSUserName(), "LOGNAME": NSUserName(), "HOME": home.path,
     "PATH": bins.joined(separator: ":"), "LANG": "en_US.UTF-8", "TMPDIR": temp.path,
-  ]
+  ].merging(agentHomes) { a, _ in a }
   let src = dir.appendingPathComponent("input")
   let dst = dir.appendingPathComponent("output")
   let log = dir.appendingPathComponent("log")
@@ -151,9 +158,12 @@ func importAudio(_ url: URL) throws -> Dict {
   guard Double(file.length) / file.processingFormat.sampleRate <= 900 else {
     throw Issue("Choose a file under 15 minutes.")
   }
+  try convertAudio(url, to: out)
+  return ["name": url.deletingPathExtension().lastPathComponent, "asset": key]
+}
+func convertAudio(_ url: URL, to out: URL) throws {
   _ = try run(
     "/usr/bin/afconvert", ["-f", "WAVE", "-d", "LEI16@44100", "-c", "2", url.path, out.path])
-  return ["name": url.deletingPathExtension().lastPathComponent, "asset": key]
 }
 func loops() -> [String] {
   guard let list = fm.enumerator(atPath: library.path) else { return [] }
@@ -193,17 +203,25 @@ func unpack(_ url: URL) throws -> String {
     var song = data["song"] as? Dict, var tracks = song["tracks"] as? [Dict],
     let audio = data["audio"] as? [String: String]
   else { throw Issue("Invalid project") }
+  // Linked projects: "files" maps an asset key to an audio path (absolute, or relative to the
+  // project). Stems stay where they are; TEMPU converts a working copy on open.
+  let files = data["files"] as? [String: String] ?? [:]
   let count = tracks.count
   tracks += song["references"] as? [Dict] ?? []
   var ids = [String: String]()
   for i in tracks.indices {
     if let key = tracks[i]["asset"] as? String {
       if ids[key] == nil {
-        guard let bytes = Data(base64Encoded: audio[key] ?? ""),
-          bytes.starts(with: Data("RIFF".utf8))
-        else { throw Issue("Missing audio") }
         let id = UUID().uuidString
-        try bytes.write(to: asset(id), options: .atomic)
+        if let bytes = Data(base64Encoded: audio[key] ?? ""), bytes.starts(with: Data("RIFF".utf8)) {
+          try bytes.write(to: asset(id), options: .atomic)
+        } else if let path = files[key] {
+          let source = URL(fileURLWithPath: path, relativeTo: url.deletingLastPathComponent())
+          guard fm.isReadableFile(atPath: source.path) else {
+            throw Issue("Missing linked audio: " + source.lastPathComponent)
+          }
+          try convertAudio(source, to: asset(id))
+        } else { throw Issue("Missing audio") }
         ids[key] = id
       }
       tracks[i]["asset"] = ids[key]

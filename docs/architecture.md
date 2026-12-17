@@ -10,6 +10,10 @@ The producer can return a batch of constrained recording descriptions and two-ba
 
 The full returned WAV stays alongside the converted asset. The library and its master files can grow over time. No background service is required. Google calls can take several minutes. Keep the app open until the current take finishes.
 
+A `.tempu` file is `{"song": …, "audio": {key: base64 WAV}}`. It may also carry `"files": {key: path}` instead of embedded audio. Paths are absolute or relative to the project file, and TEMPU converts a working copy on open. Saving from TEMPU always embeds. Finder and `open x.tempu` open a project directly; the host queues it until the page has started.
+
+The agent CLIs run with a scrubbed environment. `CLAUDE_CONFIG_DIR` and `CODEX_HOME` pass through from the launch environment or from `defaults write ai.tempu.studio <KEY> <path>`.
+
 ## One edit, end to end
 
 A layer stores one pattern and a list of regions. Beats are quarter notes, measured from zero. A region is `[start, length, sourceOffset]` with optional trailing `gain, fadeIn, fadeOut, semitones, reversed` in that order. Fades use beats. The final pair applies to audio only. The sample planner converts seconds to beats, accounts for playback speed and maps reversed cuts into the reversed buffer. Layer volume automation interpolates between sorted `[songBeat, multiplier]` pairs. A note is `[beat, midiPitch, duration, velocity]`. A four-beat pattern can cover any number of bars.
