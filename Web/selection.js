@@ -69,6 +69,19 @@ function pick(i, j, event = {}) {
 function clearSelection() {
   setTargets([], null);
 }
+function selectRange(a, b) {
+  if (pending || waiting || busy) return;
+  const eps = 1e-4,
+    items = [];
+  song.tracks.forEach((t, i) =>
+    t.clips.forEach(([start, len], j) => {
+      if (start < b - eps && start + len > a + eps)
+        items.push({ track: i, clip: j });
+    }),
+  );
+  if (items.length) setTargets(items, items[0], false);
+  seek(a);
+}
 function wireTarget(node, i, j) {
   const item = { track: i, clip: j },
     name = labelFor(item);

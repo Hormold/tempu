@@ -469,6 +469,7 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
           result = true
         case "musicAnalysis": result = try musicAnalysis(value,d["part"] as? String)
         case "tasteRead", "tasteVote", "tasteReset": result = try tasteHistory(op,value)
+        case "producerNotes": result = readProducerNotes()
         case "listenMix": result = try listenToMix(value, musical: d["musical"] as? Bool == true)
         case "status":
           let local = LocalAI.ready()
@@ -477,6 +478,7 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
             "codex": binary("codex") != nil, "claude": binary("claude") != nil,
             "listener": listenerPython() != nil, "musicModels": modelsReady,
             "split": fm.isExecutableFile(atPath: separatorPython),
+            "producerNotesPath": displayPath(producerNotesURL()),
           ]
         case "agent", "research":
           result = try AgentHistory.call(d,prompt:value,research:op == "research")
@@ -506,6 +508,13 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
             bytes.starts(with: Data((op == "midi" ? "MThd" : "RIFF").utf8))
           else { throw Issue("Invalid export") }
           try bytes.write(to: dest!, options: op == "stemFile" ? .withoutOverwriting : .atomic)
+          if op == "export" && !testing, (d["kind"] as? String) == "mix" {
+            runExportHook(
+              wav: dest!,
+              title: d["title"] as? String ?? (d["name"] as? String ?? "Mix"),
+              bpm: d["bpm"],
+              kind: "mix")
+          }
           result = true
         default: throw Issue("Unsupported action")
         }

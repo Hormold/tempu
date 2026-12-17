@@ -133,6 +133,7 @@ function musicalScore(s) {
   return {
     bars: s.bars,
     bpm: s.bpm,
+    ...(s.sections?.length ? { sections: s.sections } : {}),
     tracks: s.tracks.map(({ asset, analysis, ...t }, track) => ({
       track,
       ...t,

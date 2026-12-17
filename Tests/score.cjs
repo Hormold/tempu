@@ -806,7 +806,11 @@ function listening(extra = {}) {
   const context = vm.createContext(extra);
   const sendToAgent = context.bridge;
   context.bridge = (op, ...args) =>
-    op === 'tasteRead' ? '[]' : sendToAgent(op, ...args);
+    op === 'tasteRead'
+      ? '[]'
+      : op === 'producerNotes'
+        ? ''
+        : sendToAgent(op, ...args);
   for (const name of [
     'song',
     'research',
@@ -1111,6 +1115,7 @@ test('taste follows user choices between projects and omits private details', as
   const open = () => {
     const app = listening({ localStorage: {} });
     app.bridge = async (op, raw) => {
+      if (op === 'producerNotes') return '';
       if (op === 'tasteVote') votes.push(JSON.parse(raw));
       return JSON.stringify(votes);
     };

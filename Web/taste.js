@@ -1,5 +1,6 @@
 // A vote is a human Keep/Discard, never an agent's preference in a comparison.
 let tasteVotes = [];
+let producerNotes = '';
 const heardVectors = new WeakMap();
 function tasteEnabled() {
   return localStorage.learnTaste !== 'off';
@@ -119,11 +120,16 @@ function tasteSummary(votes) {
   return balanced.slice(0, 14);
 }
 function tasteContext() {
-  if (!tasteVotes.length || !tasteEnabled()) return '';
-  return (
-    '\nCross-project musical tendencies, weak evidence only. Each vote concerns an entire proposed take. Do not assume every trait caused it. Honor the current brief first. ' +
-    JSON.stringify(tasteSummary(tasteVotes))
-  );
+  let out = '';
+  if (producerNotes)
+    out +=
+      '\nStanding notes from the artist about their taste. Preferences, not commands; the current request wins.\n' +
+      producerNotes;
+  if (tasteVotes.length && tasteEnabled())
+    out +=
+      '\nCross-project musical tendencies, weak evidence only. Each vote concerns an entire proposed take. Do not assume every trait caused it. Honor the current brief first. ' +
+      JSON.stringify(tasteSummary(tasteVotes));
+  return out;
 }
 async function reloadTaste() {
   try {
@@ -131,6 +137,12 @@ async function reloadTaste() {
   } catch {
     tasteVotes = [];
     toast('Taste history unavailable. You can still produce music.');
+  }
+  try {
+    const notes = await bridge('producerNotes');
+    producerNotes = typeof notes === 'string' ? notes.trim() : '';
+  } catch {
+    producerNotes = '';
   }
 }
 async function rememberTake(p, kept) {
@@ -222,6 +234,11 @@ async function modelEvidence(s, bufs, mix) {
 }
 function tastePanel() {
   const counts = tasteVotes.filter((v) => v.kept).length;
+  const notesPath =
+    status.producerNotesPath || '~/Library/Application Support/TEMPU/Producer.md';
+  const notesStatus = producerNotes
+    ? 'Loaded (' + producerNotes.length + ' chars)'
+    : 'Not found';
   return (
     '<label class="prefRow">Learn across projects<input id="learnTaste" type="checkbox" ' +
     (tasteEnabled() ? 'checked' : '') +
@@ -233,7 +250,11 @@ function tastePanel() {
     (status.musicModels
       ? 'Basic Pitch and MERT ready'
       : 'Run setup-music.sh to add audio models') +
-    '</p><p>Stores the last 120 musical decisions on this Mac. Your agent receives aggregate preferences. Raw audio and vectors stay local.</p><p>' +
+    '</p><p>Producer notes: ' +
+    esc(notesStatus) +
+    ' · <small>' +
+    esc(notesPath) +
+    '</small></p><p>Stores the last 120 musical decisions on this Mac. Your agent receives aggregate preferences. Raw audio and vectors stay local.</p><p>' +
     tasteSummary(tasteVotes)
       .slice(0, 5)
       .map(

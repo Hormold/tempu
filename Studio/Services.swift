@@ -24,11 +24,100 @@ func binary(_ name: String) -> String? {
   }
   return paths.first { fm.isExecutableFile(atPath: $0) }
 }
+func settingPath(_ key: String, ignoreDefaultsInTest: Bool = false) -> String? {
+  let raw =
+    ProcessInfo.processInfo.environment[key]
+    ?? (ignoreDefaultsInTest && testing ? nil : UserDefaults.standard.string(forKey: key))
+  guard let v = raw, !v.isEmpty else { return nil }
+  return (v as NSString).expandingTildeInPath
+}
 // Non-default CLI config dirs (e.g. CLAUDE_CONFIG_DIR=~/.claude-business). Env wins; for Dock/Finder
 // launches set: defaults write ai.tempu.studio CLAUDE_CONFIG_DIR <path>
 let agentHomes: [String: String] = ["CLAUDE_CONFIG_DIR", "CODEX_HOME"].reduce(into: [:]) { out, key in
-  if let v = ProcessInfo.processInfo.environment[key] ?? UserDefaults.standard.string(forKey: key), !v.isEmpty {
-    out[key] = (v as NSString).expandingTildeInPath
+  if let path = settingPath(key) { out[key] = path }
+}
+func producerNotesURL() -> URL {
+  if let custom = settingPath("ProducerNotes", ignoreDefaultsInTest: true) {
+    return URL(fileURLWithPath: custom)
+  }
+  return support.appendingPathComponent("Producer.md")
+}
+func readProducerNotes() -> String {
+  guard let raw = try? String(contentsOf: producerNotesURL(), encoding: .utf8) else { return "" }
+  return String(raw.prefix(8000))
+}
+func displayPath(_ url: URL) -> String {
+  let prefix = home.path + "/"
+  return url.path.hasPrefix(prefix) ? "~/" + url.path.dropFirst(prefix.count) : url.path
+}
+let hookLogQueue = DispatchQueue(label: "Studio.ExportHookLog")
+func appendExportHookLog(_ message: String) {
+  hookLogQueue.async {
+    let log = support.appendingPathComponent("export-hook.log")
+    let stamp = ISO8601DateFormatter().string(from: Date())
+    let line = "[\(stamp)] \(message)\n"
+    guard let data = line.data(using: .utf8) else { return }
+    if fm.fileExists(atPath: log.path), let fh = try? FileHandle(forWritingTo: log) {
+      defer { try? fh.close() }
+      _ = try? fh.seekToEnd()
+      try? fh.write(contentsOf: data)
+    } else {
+      try? data.write(to: log, options: .atomic)
+    }
+  }
+}
+func formatBpm(_ value: Any?) -> String {
+  if let n = value as? Double, n.isFinite {
+    return n.rounded() == n ? String(Int(n)) : String(n)
+  }
+  if let n = value as? Int { return String(n) }
+  if let s = value as? String, !s.isEmpty { return s }
+  return "120"
+}
+func runExportHook(wav: URL, title: String, bpm: Any?, kind: String) {
+  guard !testing, let hookPath = settingPath("ExportHook", ignoreDefaultsInTest: true) else {
+    return
+  }
+  let args = [wav.path, title, formatBpm(bpm), kind]
+  DispatchQueue.global(qos: .utility).async {
+    guard fm.isExecutableFile(atPath: hookPath) else {
+      appendExportHookLog("ExportHook not executable: \(hookPath)")
+      return
+    }
+    let outFile = temp.appendingPathComponent("export-hook-" + UUID().uuidString + ".log")
+    var outHandle: FileHandle?
+    do {
+      try Data().write(to: outFile)
+      let handle = try FileHandle(forWritingTo: outFile)
+      outHandle = handle
+      let p = Process()
+      p.executableURL = URL(fileURLWithPath: hookPath)
+      p.arguments = args
+      p.environment = [
+        "USER": NSUserName(), "LOGNAME": NSUserName(), "HOME": home.path,
+        "PATH": bins.joined(separator: ":"), "LANG": "en_US.UTF-8", "TMPDIR": temp.path,
+      ]
+      p.standardInput = FileHandle.nullDevice
+      p.standardOutput = handle
+      p.standardError = handle
+      p.terminationHandler = { proc in
+        try? handle.close()
+        let output = ((try? String(contentsOf: outFile, encoding: .utf8)) ?? "")
+          .trimmingCharacters(in: .whitespacesAndNewlines)
+        try? fm.removeItem(at: outFile)
+        if proc.terminationStatus != 0 {
+          let detail = output.isEmpty ? "" : "\n" + String(output.prefix(2000))
+          appendExportHookLog(
+            "\(hookPath) exited \(proc.terminationStatus) for \(args.joined(separator: " "))\(detail)"
+          )
+        }
+      }
+      try p.run()
+    } catch {
+      try? outHandle?.close()
+      try? fm.removeItem(at: outFile)
+      appendExportHookLog("Failed to launch \(hookPath): \(error.localizedDescription)")
+    }
   }
 }
 struct Issue: LocalizedError {
