@@ -31,7 +31,7 @@ func settingPath(_ key: String, ignoreDefaultsInTest: Bool = false) -> String? {
   guard let v = raw, !v.isEmpty else { return nil }
   return (v as NSString).expandingTildeInPath
 }
-// Non-default CLI config dirs (e.g. CLAUDE_CONFIG_DIR=~/.claude-business). Env wins; for Dock/Finder
+// Non-default CLI config dirs (e.g. a second Claude profile). Env wins; for Dock/Finder
 // launches set: defaults write ai.tempu.studio CLAUDE_CONFIG_DIR <path>
 let agentHomes: [String: String] = ["CLAUDE_CONFIG_DIR", "CODEX_HOME"].reduce(into: [:]) { out, key in
   if let path = settingPath(key) { out[key] = path }
