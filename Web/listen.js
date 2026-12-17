@@ -241,6 +241,7 @@ async function refineMix(base, bufs, brief, first, automatic = false) {
     taste: tasteContext(),
     bpm: base.bpm,
     bars: base.bars,
+    ...(base.sections?.length ? { sections: base.sections } : {}),
   });
   // One actionable correction per cycle, then an independent comparison. Stop on a tie.
   const count =

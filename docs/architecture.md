@@ -12,11 +12,11 @@ The full returned WAV stays alongside the converted asset. The library and its m
 
 A `.tempu` file is `{"song": …, "audio": {key: base64 WAV}}`. It may also carry `"files": {key: path}` instead of embedded audio. Paths are absolute or relative to the project file, and TEMPU converts a working copy on open. Saving from TEMPU always embeds. Finder and `open x.tempu` open a project directly; the host queues it until the page has started.
 
-The agent CLIs run with a scrubbed environment. `CLAUDE_CONFIG_DIR` and `CODEX_HOME` pass through from the launch environment or from `defaults write ai.tempu.studio <KEY> <path>`.
+The agent CLIs run with a scrubbed environment. `CLAUDE_CONFIG_DIR` and `CODEX_HOME` pass through from the launch environment or from `defaults write ai.tempu.studio <KEY> <path>`. Standing artist notes are read from `ProducerNotes` (env or UserDefaults, defaulting to `~/Library/Application Support/TEMPU/Producer.md`, capped at 8,000 characters) and prepended to producer context. After a stereo-mix WAV export, an optional executable configured via `ExportHook` runs detached with `<wav> <title> <bpm> mix`, logging failures to `export-hook.log`.
 
 ## One edit, end to end
 
-A layer stores one pattern and a list of regions. Beats are quarter notes, measured from zero. A region is `[start, length, sourceOffset]` with optional trailing `gain, fadeIn, fadeOut, semitones, reversed` in that order. Fades use beats. The final pair applies to audio only. The sample planner converts seconds to beats, accounts for playback speed and maps reversed cuts into the reversed buffer. Layer volume automation interpolates between sorted `[songBeat, multiplier]` pairs. A note is `[beat, midiPitch, duration, velocity]`. A four-beat pattern can cover any number of bars.
+A layer stores one pattern and a list of regions. Beats are quarter notes, measured from zero. Optional `song.sections` holds up to 64 `[name, startBeat, endBeat]` markers drawn on the ruler and included in producer context. A region is `[start, length, sourceOffset]` with optional trailing `gain, fadeIn, fadeOut, semitones, reversed` in that order. Fades use beats. The final pair applies to audio only. The sample planner converts seconds to beats, accounts for playback speed and maps reversed cuts into the reversed buffer. Layer volume automation interpolates between sorted `[songBeat, multiplier]` pairs. A note is `[beat, midiPitch, duration, velocity]`. A four-beat pattern can cover any number of bars.
 
 ```json
 {

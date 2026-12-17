@@ -132,6 +132,9 @@ function exportStudio(preselect = 'mix') {
         const data = await makeWave(s, type === 'single' ? i : -1);
         ok = await bridge('export', encode(data), {
           name: type === 'single' ? song.tracks[i].name : name,
+          kind: type,
+          title: song.title,
+          bpm: song.bpm,
         });
       }
       if (ok) {

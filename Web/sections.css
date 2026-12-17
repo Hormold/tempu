@@ -1,0 +1,41 @@
+.ruler.hasSections .times span {
+  padding: 19px 7px 2px;
+  font-size: 10px;
+}
+.sections {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 18px;
+  pointer-events: none;
+  z-index: 2;
+}
+.sectionMark {
+  position: absolute;
+  top: 2px;
+  height: 15px;
+  min-height: 15px;
+  padding: 0 6px;
+  justify-content: flex-start;
+  border-radius: 3px;
+  border-left: 2px solid #a995ff;
+  background: #a995ff1f;
+  color: #e2daff;
+  font:
+    500 10px/15px -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+.sectionMark:hover,
+.sectionMark:focus-visible {
+  background: #a995ff3d;
+  color: #fff;
+  z-index: 3;
+}
+.sectionMark:active:enabled {
+  transform: none;
+  scale: 1;
+}

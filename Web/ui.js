@@ -237,8 +237,21 @@ function board() {
       w = (el.clientWidth - rail) * zoom,
       bar = w / song.bars,
       step = Math.max(1, 2 ** Math.ceil(Math.log2(32 / bar)));
+    const sections = song.sections || [];
+    const sectionMarks = sections.length
+      ? '<div class="sections">' +
+        sections
+          .map(([name, a, b], k) => {
+            const from = Math.floor(a / 4) + 1,
+              to = Math.ceil(b / 4);
+            const bars = from === to ? 'bar ' + from : 'bars ' + from + '–' + to;
+            return `<button type="button" class="sectionMark" id="sec${k}" title="${esc(name)} · ${bars} · Click to select" style="left:calc(var(--bar) * ${a / 4});width:max(20px,calc(var(--bar) * ${(b - a) / 4} - 2px))">${esc(name)}</button>`;
+          })
+          .join('') +
+        '</div>'
+      : '';
     el.innerHTML = `<div id="lanes" style="width:${w + rail}px;--bar:${bar}px;--height:${clamp((el.clientHeight - 36) / song.tracks.length, 67, 104)}px">
-<div class="ruler"><div id="corner" class="corner">Layers <span>${song.tracks.length}</span></div><div class="times" id="times">${sequence(Math.ceil(song.bars / step), (i) => `<span style="left:calc(var(--bar) * ${i * step})">${i * step + 1}</span>`).join('')}</div></div>
+<div class="ruler ${sections.length ? 'hasSections' : ''}"><div id="corner" class="corner">Layers <span>${song.tracks.length}</span></div><div class="times" id="times">${sequence(Math.ceil(song.bars / step), (i) => `<span style="left:calc(var(--bar) * ${i * step})">${i * step + 1}</span>`).join('')}${sectionMarks}</div></div>
 ${song.tracks
   .map(
     (
@@ -255,6 +268,12 @@ ${song.tracks
       seek(
         ((e.clientX - $('times').getBoundingClientRect().left) * 4) / liveBar(),
       ),
+    );
+    sections.forEach(([, a, b], k) =>
+      on('sec' + k, (e) => {
+        e.stopPropagation();
+        selectRange(a, b);
+      }),
     );
     song.tracks.forEach((t, i) => {
       wireTarget($('track' + i), i, null);
