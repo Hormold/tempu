@@ -14,6 +14,15 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
   NSWindowDelegate, WKNavigationDelegate
 {
   var stemDestination: (String, URL)?
+  // Projects opened from Finder or `open x.tempu`; the page takes them once it has started.
+  var pendingOpen: URL?
+  var pageStarted = false
+  func application(_ app: NSApplication, open urls: [URL]) {
+    guard !testing, let url = urls.last(where: { ["tempu", "relay"].contains($0.pathExtension.lowercased()) })
+    else { return }
+    pendingOpen = url
+    if pageStarted { js("openPending()") }
+  }
   lazy var mic = MicController()
   var window: NSWindow!
   var web: WKWebView!
@@ -237,6 +246,21 @@ final class Host: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRep
     }
     if op == "version" {
       reply(appVersion, nil)
+      return
+    }
+    if op == "takePending" {
+      pageStarted = true
+      guard let url = pendingOpen else {
+        reply(false, nil)
+        return
+      }
+      pendingOpen = nil
+      queue.async {
+        do {
+          let song = try unpack(url)
+          DispatchQueue.main.async { reply(song, nil) }
+        } catch { DispatchQueue.main.async { reply(nil, error.localizedDescription) } }
+      }
       return
     }
     if op == "release" {
